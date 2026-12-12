@@ -68,6 +68,16 @@
         }
       }
     },
+    "%@ (%lld HP)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$lld HP)"
+          }
+        }
+      }
+    },
     "%@ (%lld)" : {
       "localizations" : {
         "en" : {
@@ -193,6 +203,12 @@
     "%lld cards" : {
 
     },
+    "%lld HP" : {
+
+    },
+    "%lld left" : {
+
+    },
     "%lld low support" : {
 
     },
@@ -214,6 +230,26 @@
     },
     "%lld unrecognized line(s)" : {
 
+    },
+    "%lld unseen / %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld unseen / %2$lld"
+          }
+        }
+      }
+    },
+    "%lld/%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld/%2$lld"
+          }
+        }
+      }
     },
     "%lld/%lld (%lld unique)" : {
       "localizations" : {
@@ -283,6 +319,9 @@
           }
         }
       }
+    },
+    "0 HP" : {
+
     },
     "0 Pilots" : {
 
@@ -402,6 +441,15 @@
     "B: %@" : {
 
     },
+    "Base" : {
+
+    },
+    "Base (5 HP)" : {
+
+    },
+    "Base (6 HP)" : {
+
+    },
     "Baseline" : {
 
     },
@@ -421,6 +469,9 @@
 
     },
     "Burst by Card Type" : {
+
+    },
+    "Burst left: %@" : {
 
     },
     "Burst, Triggers & Keywords" : {
@@ -463,6 +514,9 @@
 
     },
     "Choose Deck Cover" : {
+
+    },
+    "Choose Mode" : {
 
     },
     "Clear" : {
@@ -514,6 +568,9 @@
 
     },
     "Create a Deck First" : {
+
+    },
+    "Create a deck in the Decks tab to enable the Live Deck Tracker, or switch to Tabletop 2P." : {
 
     },
     "Create a Gundam TCG deck from scratch or import a list from your clipboard." : {
@@ -576,7 +633,13 @@
     "Deployed by Main Deck" : {
 
     },
+    "Details" : {
+
+    },
     "Details & Artwork" : {
+
+    },
+    "Discard Match" : {
 
     },
     "Done" : {
@@ -600,7 +663,31 @@
     "Effects" : {
 
     },
+    "End" : {
+
+    },
+    "End match without saving?" : {
+
+    },
+    "End Without Saving" : {
+
+    },
     "Enter a name for your Gundam TCG deck." : {
+
+    },
+    "EX Base (3 HP)" : {
+
+    },
+    "EX OFF" : {
+
+    },
+    "EX ON" : {
+
+    },
+    "EX Ready" : {
+
+    },
+    "EX Used" : {
 
     },
     "Export List to Clipboard" : {
@@ -609,7 +696,16 @@
     "Face Down" : {
 
     },
+    "Filter" : {
+
+    },
     "Filter Cards" : {
+
+    },
+    "Find card to mark seen..." : {
+
+    },
+    "Finish Match" : {
 
     },
     "From" : {
@@ -631,6 +727,9 @@
 
     },
     "Going 1st draws on Turn 1 (+1 card seen at each Level)." : {
+
+    },
+    "Going 2nd" : {
 
     },
     "Going 2nd (EX)" : {
@@ -731,6 +830,12 @@
     "List View" : {
 
     },
+    "LIVE" : {
+
+    },
+    "Live Deck Tracker" : {
+
+    },
     "Location / Store (optional)" : {
 
     },
@@ -744,6 +849,9 @@
 
     },
     "Log your games with %@ to track winrates by version, turn order, and opponent matchups." : {
+
+    },
+    "Lv. %lld" : {
 
     },
     "Lv.%lld" : {
@@ -776,6 +884,9 @@
 
     },
     "Match History (%lld)" : {
+
+    },
+    "Match Result" : {
 
     },
     "Matched Unique Cards" : {
@@ -817,10 +928,22 @@
     "New Session / Tournament" : {
 
     },
+    "Next" : {
+
+    },
     "Next Draw Chances (%lld cards left)" : {
 
     },
+    "Next Turn" : {
+
+    },
     "No %@ Cards" : {
+
+    },
+    "No Base" : {
+
+    },
+    "No Base (Broken)" : {
 
     },
     "No card differences between selected builds." : {
@@ -830,6 +953,9 @@
 
     },
     "No cards in your Main Deck match all active criteria." : {
+
+    },
+    "No decks yet" : {
 
     },
     "No Decks Yet" : {
@@ -874,6 +1000,9 @@
     "Not used in any deck yet." : {
 
     },
+    "Notes" : {
+
+    },
     "Notes (misplays, key turns, tech cards...)" : {
 
     },
@@ -886,7 +1015,19 @@
     "Opening Hand Health" : {
 
     },
+    "Opponent" : {
+
+    },
+    "Opponent (Optional — can add later)" : {
+
+    },
     "Opponent Colors (up to 2)" : {
+
+    },
+    "Opponent deck / archetype" : {
+
+    },
+    "Opponent deck / archetype..." : {
 
     },
     "Opponent Matchup" : {
@@ -911,6 +1052,15 @@
 
     },
     "Pilots Without Matching Link Units" : {
+
+    },
+    "Pinned Outs" : {
+
+    },
+    "Play" : {
+
+    },
+    "Play Live" : {
 
     },
     "Playability Comparison" : {
@@ -949,6 +1099,9 @@
     "Requires: %@" : {
 
     },
+    "Res" : {
+
+    },
     "Res (%lld)" : {
 
     },
@@ -956,6 +1109,18 @@
 
     },
     "Resource Cards" : {
+
+    },
+    "Resources" : {
+
+    },
+    "Resume" : {
+
+    },
+    "Roll Die" : {
+
+    },
+    "Round Timer" : {
 
     },
     "Rounds (%lld)" : {
@@ -1026,6 +1191,9 @@
     "Shield" : {
 
     },
+    "Shields (%lld/6)" : {
+
+    },
     "Show All Alt-Art Variants" : {
 
     },
@@ -1044,6 +1212,9 @@
     "Split Copies by Variant" : {
 
     },
+    "Start %@" : {
+
+    },
     "Suggested Unit Tokens" : {
 
     },
@@ -1057,10 +1228,16 @@
         }
       }
     },
+    "T%lld" : {
+
+    },
     "Tap a card for details" : {
 
     },
     "Tap Add Cards to browse and add cards to %@." : {
+
+    },
+    "Tap any card to mark 1 copy drawn or seen. Tap ⭐ to pin an out." : {
 
     },
     "Target Mode" : {
@@ -1205,6 +1382,9 @@
 
     },
     "Workspace Section" : {
+
+    },
+    "Your Deck" : {
 
     },
     "Zone & Mechanics" : {

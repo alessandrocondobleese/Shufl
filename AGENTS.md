@@ -54,7 +54,7 @@ This target enables modern Swift build settings—write code that respects them:
 
 ## Directory Structure & Resources
 
-- Folder structure under `shufl/`: `Catalog/` (immutable card structs & `CardCatalog`), `Models/` (CloudKit-ready SwiftData models), `Analytics/` (pure Swift validation, deck stats, Link analyzer, hypergeometric math, hand simulator, diff & match stats), `Services/` (`CardImageLoader`, `DeckListCodec`), `Components/` (theme & reusable UI), `Views/` (`Decks/`, `Matches/`, `Cards/`), and `Resources/` (`catalog.json`, `CardImages.bundle`, `Localizable.xcstrings`).
+- Folder structure under `shufl/`: `Catalog/` (immutable card structs & `CardCatalog`), `Models/` (CloudKit-ready SwiftData models), `Analytics/` (pure Swift validation, deck stats, Link analyzer, hypergeometric math, Metal GPU Monte Carlo engine, synergy & combat analytics, deck comparator, hand simulator, diff & match stats), `LiveMatch/` (`LiveMatchModels` & `@Observable` `LiveMatchEngine` for Solo Copilot and Tabletop 2P), `Services/` (`CardImageLoader`, `DeckListCodec`, `TacticalAnalystService`), `Components/` (theme & reusable UI), `Views/` (`Decks/`, `Play/`, `Matches/`, `Cards/`), and `Resources/` (`catalog.json`, `CardImages.bundle`, `Localizable.xcstrings`).
 - **Assets & Localization:** Generated asset symbol extensions and String Catalog symbol generation are enabled (`ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`, `LOCALIZATION_PREFERS_STRING_CATALOGS`, `STRING_CATALOG_GENERATE_SYMBOLS`). Prefer typed symbols over raw string lookups.
 - **Info.plist:** `GENERATE_INFOPLIST_FILE = YES` is active; standard keys are configured via `INFOPLIST_KEY_*` build settings.
 

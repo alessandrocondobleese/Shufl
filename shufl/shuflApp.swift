@@ -5,6 +5,7 @@ import SwiftUI
 struct shuflApp: App {
     @State private var catalog = CardCatalog()
     @State private var imageLoader = CardImageLoader()
+    @State private var liveMatch = LiveMatchEngine()
 
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
@@ -28,6 +29,7 @@ struct shuflApp: App {
             RootTabView()
                 .environment(catalog)
                 .environment(imageLoader)
+                .environment(liveMatch)
         }
         .modelContainer(sharedModelContainer)
     }

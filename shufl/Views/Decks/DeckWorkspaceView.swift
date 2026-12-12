@@ -4,6 +4,7 @@ import UIKit
 
 struct DeckWorkspaceView: View {
     @Environment(CardCatalog.self) private var catalog
+    @Environment(LiveMatchEngine.self) private var liveMatch
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
@@ -57,6 +58,12 @@ struct DeckWorkspaceView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    liveMatch.requestPlayLive(deckID: deck.id)
+                } label: {
+                    Label("Play Live", systemImage: "play.circle.fill")
+                }
+
                 Button {
                     showingLogMatchSheet = true
                 } label: {

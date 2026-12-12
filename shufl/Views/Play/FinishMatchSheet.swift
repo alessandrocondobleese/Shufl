@@ -11,19 +11,30 @@ struct FinishMatchSheet: View {
     @Query(sort: \MatchSession.date, order: .reverse) private var sessions: [MatchSession]
     @Query(sort: \MatchRecord.playedAt, order: .reverse) private var existingMatches: [MatchRecord]
 
+    @State private var selectedDeckID: UUID? = nil
+    @State private var quickDeckLabel: String = "Quick Match"
     @State private var outcome: MatchOutcome = .win
+    @State private var turnOrder: TurnOrder = .first
     @State private var didMulligan: Bool = false
     @State private var opponentColors: Set<GundamColor> = []
     @State private var opponentArchetype: String = ""
     @State private var context: MatchContext = .locals
     @State private var selectedSessionID: UUID? = nil
     @State private var keyCardCode: String? = nil
+    @State private var decidingFactor: MatchDecidingFactor? = nil
     @State private var notes: String = ""
     @State private var showingDiscardConfirm = false
+    @State private var showingNewSessionAlert = false
+    @State private var newSessionTitle = ""
 
     private var linkedDeck: Deck? {
-        guard let id = liveMatch.selectedDeckID else { return nil }
-        return decks.first(where: { $0.id == id })
+        if let id = selectedDeckID, let match = decks.first(where: { $0.id == id }) {
+            return match
+        }
+        if let id = liveMatch.selectedDeckID, let match = decks.first(where: { $0.id == id }) {
+            return match
+        }
+        return decks.first
     }
 
     private var selectedSession: MatchSession? {
@@ -32,14 +43,7 @@ struct FinishMatchSheet: View {
     }
 
     private var archetypeSuggestions: [String] {
-        let unique = Array(
-            NSOrderedSet(
-                array: existingMatches
-                    .map { $0.opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .filter { !$0.isEmpty }
-            )
-        ) as? [String] ?? []
-        return Array(unique.prefix(6))
+        MatchRecord.uniqueArchetypeSuggestions(from: existingMatches, limit: 6)
     }
 
     private var deckCardsForMVP: [Card] {
@@ -70,14 +74,27 @@ struct FinishMatchSheet: View {
                                     )
                             }
                             .buttonStyle(.plain)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
                     .padding(.vertical, 2)
 
-                    if let deck = linkedDeck {
-                        LabeledContent("Deck", value: "\(deck.name) (v\(liveMatch.selectedDeckVersion))")
+                    if decks.isEmpty {
+                        TextField("Deck Name (saved with match)", text: $quickDeckLabel)
+                    } else {
+                        Picker("Deck", selection: $selectedDeckID) {
+                            ForEach(decks) { deck in
+                                Text("\(deck.name) (v\(deck.currentVersionNumber))").tag(Optional(deck.id))
+                            }
+                        }
                     }
-                    LabeledContent("Turn Order", value: liveMatch.goingFirst ? "Going 1st" : "Going 2nd (EX)")
+
+                    Picker("Turn Order", selection: $turnOrder) {
+                        Text("Going 1st").tag(TurnOrder.first)
+                        Text("Going 2nd (EX)").tag(TurnOrder.second)
+                    }
+                    .pickerStyle(.segmented)
+
                     Toggle("Took Mulligan", isOn: $didMulligan)
                 }
 
@@ -95,23 +112,24 @@ struct FinishMatchSheet: View {
                                             Circle()
                                                 .strokeBorder(isSelected ? Color.primary : Color.primary.opacity(0.2), lineWidth: isSelected ? 2.2 : 0.75)
                                         )
-                                        .frame(width: 22, height: 22)
+                                        .frame(width: 24, height: 24)
                                     Text(color.shortCode)
                                         .font(.caption2.weight(isSelected ? .bold : .regular))
                                         .foregroundStyle(isSelected ? .primary : .secondary)
                                 }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 4)
+                                .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                                         .fill(isSelected ? color.swiftUIColor.opacity(0.18) : .clear)
                                 )
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("\(color.rawValue) opponent color")
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
 
-                    TextField("Opponent deck / archetype", text: $opponentArchetype)
+                    TextField("Opponent's deck (e.g. Blue/White Wing, Zeon Rush)", text: $opponentArchetype)
 
                     if !archetypeSuggestions.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -122,7 +140,7 @@ struct FinishMatchSheet: View {
                                     }
                                     .font(.caption2.weight(.medium))
                                     .padding(.horizontal, 9)
-                                    .padding(.vertical, 5)
+                                    .padding(.vertical, 6)
                                     .background(.secondary.opacity(0.12), in: Capsule())
                                     .buttonStyle(.plain)
                                 }
@@ -132,18 +150,35 @@ struct FinishMatchSheet: View {
                 }
 
                 Section("Details") {
-                    Picker("Context", selection: $context) {
+                    Picker("Play Setting", selection: $context) {
                         ForEach(MatchContext.allCases) { ctx in
                             Label(ctx.displayName, systemImage: ctx.systemImage).tag(ctx)
                         }
                     }
 
-                    if !sessions.isEmpty {
+                    HStack {
                         Picker("Session / Event", selection: $selectedSessionID) {
                             Text("None").tag(UUID?.none)
                             ForEach(sessions) { session in
                                 Text(session.displayName).tag(Optional(session.id))
                             }
+                        }
+                        Button {
+                            newSessionTitle = ""
+                            showingNewSessionAlert = true
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(Color.accentColor)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Create new session")
+                    }
+
+                    Picker("Deciding Factor", selection: $decidingFactor) {
+                        Text("None").tag(MatchDecidingFactor?.none)
+                        ForEach(MatchDecidingFactor.allCases) { factor in
+                            Label(factor.displayName, systemImage: factor.systemImage).tag(Optional(factor))
                         }
                     }
 
@@ -180,8 +215,20 @@ struct FinishMatchSheet: View {
                         saveAndEnd()
                     }
                     .fontWeight(.semibold)
-                    .disabled(linkedDeck == nil)
                 }
+            }
+            .alert("New Session / Event", isPresented: $showingNewSessionAlert) {
+                TextField("e.g. Friday Locals, Regional", text: $newSessionTitle)
+                Button("Create") {
+                    let trimmed = newSessionTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let session = MatchSession(
+                        name: trimmed.isEmpty ? "Locals Session" : trimmed,
+                        context: context
+                    )
+                    modelContext.insert(session)
+                    selectedSessionID = session.id
+                }
+                Button("Cancel", role: .cancel) {}
             }
             .confirmationDialog("End match without saving?", isPresented: $showingDiscardConfirm, titleVisibility: .visible) {
                 Button("Discard Match", role: .destructive) {
@@ -191,13 +238,29 @@ struct FinishMatchSheet: View {
                 Button("Cancel", role: .cancel) {}
             }
             .onAppear {
+                if let id = liveMatch.selectedDeckID, decks.contains(where: { $0.id == id }) {
+                    selectedDeckID = id
+                } else {
+                    selectedDeckID = decks.first?.id
+                }
+                turnOrder = liveMatch.goingFirst ? .first : .second
                 didMulligan = liveMatch.didMulligan
                 opponentColors = Set(liveMatch.opponentColors)
                 opponentArchetype = liveMatch.opponentArchetype
                 notes = liveMatch.generatedMatchNote
-                if liveMatch.opponentBoard.shields == 0 && liveMatch.yourBoard.shields > 0 {
+
+                // Sticky session: default to latest session from the past 24 hours
+                if let latest = sessions.first,
+                   Date().timeIntervalSince(latest.date) <= 24 * 60 * 60 {
+                    selectedSessionID = latest.id
+                }
+
+                // Official Gundam TCG rule: 0 Shields only loses when Base is ALSO broken (not behind an active Base)
+                let oppDefeated = liveMatch.opponentBoard.shields == 0 && !liveMatch.opponentBoard.hasActiveBase
+                let youDefeated = liveMatch.yourBoard.shields == 0 && !liveMatch.yourBoard.hasActiveBase
+                if oppDefeated && !youDefeated {
                     outcome = .win
-                } else if liveMatch.yourBoard.shields == 0 && liveMatch.opponentBoard.shields > 0 {
+                } else if youDefeated && !oppDefeated {
                     outcome = .loss
                 }
             }
@@ -216,24 +279,45 @@ struct FinishMatchSheet: View {
     }
 
     private func saveAndEnd() {
+        let orderedColors = GundamColor.allCases.filter { opponentColors.contains($0) }
         if let deck = linkedDeck {
-            let orderedColors = GundamColor.allCases.filter { opponentColors.contains($0) }
             let record = MatchRecord(
-                deck: deck,
-                deckVersionNumber: liveMatch.selectedDeckVersion,
+                deckNameSnapshot: deck.name,
+                deckVersionNumber: deck.id == liveMatch.selectedDeckID ? liveMatch.selectedDeckVersion : deck.currentVersionNumber,
                 outcome: outcome,
-                turnOrder: liveMatch.goingFirst ? .first : .second,
+                turnOrder: turnOrder,
                 opponentColors: orderedColors,
                 opponentArchetype: opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines),
                 didMulligan: didMulligan,
                 context: context,
                 keyCardCode: keyCardCode,
+                turnCount: liveMatch.turnNumber,
+                decidingFactor: decidingFactor,
                 notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
-                playedAt: Date(),
-                session: selectedSession
+                playedAt: Date()
             )
             modelContext.insert(record)
+            record.deck = deck
+            record.session = selectedSession
             deck.updatedAt = Date()
+        } else {
+            let fallbackName = quickDeckLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            let record = MatchRecord(
+                deckNameSnapshot: fallbackName.isEmpty ? "Quick Match" : fallbackName,
+                deckVersionNumber: 1,
+                outcome: outcome,
+                turnOrder: turnOrder,
+                opponentColors: orderedColors,
+                opponentArchetype: opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines),
+                didMulligan: didMulligan,
+                context: context,
+                turnCount: liveMatch.turnNumber,
+                decidingFactor: decidingFactor,
+                notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
+                playedAt: Date()
+            )
+            modelContext.insert(record)
+            record.session = selectedSession
         }
         liveMatch.endAndResetMatch()
         dismiss()

@@ -132,6 +132,7 @@ nonisolated struct WinRatePoint: Hashable, Sendable, Identifiable {
     let matchIndex: Int
     let date: Date
     let cumulativeWinRate: Double
+    let rollingTenWinRate: Double
     let outcome: MatchOutcome
 
     var id: Int { matchIndex }
@@ -181,19 +182,24 @@ nonisolated enum MatchAnalytics {
             }
         }
 
-        // Matchups by archetype (with Going 1st vs Going 2nd splits)
-        let archetypeGroups = Dictionary(grouping: chronological, by: \.normalizedArchetype)
-        let matchupsByArchetype = archetypeGroups.map { label, items in
+        // Matchups by archetype (case-insensitive grouping + Going 1st vs Going 2nd splits)
+        let archetypeGroups = Dictionary(grouping: chronological) { $0.normalizedArchetype.lowercased() }
+        let matchupsByArchetype = archetypeGroups.values.compactMap { items -> MatchupStatRow? in
+            guard let displayLabel = items.last?.normalizedArchetype else { return nil }
             let representativeColors = items.last(where: { !$0.opponentColors.isEmpty })?.opponentColors ?? []
             return MatchupStatRow(
-                label: label,
+                label: displayLabel,
                 colors: representativeColors,
                 record: split(items),
                 goingFirst: split(items.filter { $0.turnOrder == .first }),
                 goingSecond: split(items.filter { $0.turnOrder == .second })
             )
         }
-        .sorted { ($0.record.total, $0.record.winRate) > ($1.record.total, $1.record.winRate) }
+        .sorted { lhs, rhs in
+            if lhs.record.total != rhs.record.total { return lhs.record.total > rhs.record.total }
+            if lhs.record.winRate != rhs.record.winRate { return lhs.record.winRate > rhs.record.winRate }
+            return lhs.label < rhs.label
+        }
 
         // Matchups by color pair (with Going 1st vs Going 2nd splits)
         let colorGroups = Dictionary(grouping: chronological, by: \.colorPairKey)
@@ -209,9 +215,13 @@ nonisolated enum MatchAnalytics {
                 goingSecond: split(items.filter { $0.turnOrder == .second })
             )
         }
-        .sorted { ($0.record.total, $0.record.winRate) > ($1.record.total, $1.record.winRate) }
+        .sorted { lhs, rhs in
+            if lhs.record.total != rhs.record.total { return lhs.record.total > rhs.record.total }
+            if lhs.record.winRate != rhs.record.winRate { return lhs.record.winRate > rhs.record.winRate }
+            return lhs.label < rhs.label
+        }
 
-        // Deck Leaderboard (sorted by Wilson lower bound then total games for fair ranking)
+        // Deck Leaderboard (strict weak ordering: quantized Wilson lower bound -> winRate -> total -> name -> id)
         let deckGroups = Dictionary(grouping: chronological) { $0.deckID?.uuidString ?? $0.deckName }
         let deckRankings: [DeckRankingRow] = deckGroups.values.compactMap { items in
             guard let latest = items.last else { return nil }
@@ -225,10 +235,13 @@ nonisolated enum MatchAnalytics {
             )
         }
         .sorted { lhs, rhs in
-            if abs(lhs.record.wilsonBounds.lower - rhs.record.wilsonBounds.lower) > 0.001 {
-                return lhs.record.wilsonBounds.lower > rhs.record.wilsonBounds.lower
-            }
-            return (lhs.record.winRate, lhs.record.total) > (rhs.record.winRate, rhs.record.total)
+            let lWilson = Int((lhs.record.wilsonBounds.lower * 1000.0).rounded())
+            let rWilson = Int((rhs.record.wilsonBounds.lower * 1000.0).rounded())
+            if lWilson != rWilson { return lWilson > rWilson }
+            if lhs.record.winRate != rhs.record.winRate { return lhs.record.winRate > rhs.record.winRate }
+            if lhs.record.total != rhs.record.total { return lhs.record.total > rhs.record.total }
+            if lhs.deckName != rhs.deckName { return lhs.deckName < rhs.deckName }
+            return lhs.id < rhs.id
         }
 
         // By deck version
@@ -238,15 +251,20 @@ nonisolated enum MatchAnalytics {
         }
         .sorted { $0.versionNumber > $1.versionNumber }
 
-        // Chronological cumulative winrate trend
+        // Chronological cumulative + rolling-10 winrate trend
         var runningWins = 0
         let trend: [WinRatePoint] = chronological.enumerated().map { idx, match in
             if match.outcome == .win { runningWins += 1 }
             let rate = Double(runningWins) / Double(idx + 1)
+            let windowStart = max(0, idx - 9)
+            let windowSlice = chronological[windowStart...idx]
+            let windowWins = windowSlice.filter { $0.outcome == .win }.count
+            let rollingRate = Double(windowWins) / Double(windowSlice.count)
             return WinRatePoint(
                 matchIndex: idx + 1,
                 date: match.playedAt,
                 cumulativeWinRate: rate,
+                rollingTenWinRate: rollingRate,
                 outcome: match.outcome
             )
         }
@@ -257,7 +275,11 @@ nonisolated enum MatchAnalytics {
         let keyCards = keyGroups.map { code, items in
             KeyCardStatRow(cardCode: code, record: split(items))
         }
-        .sorted { ($0.record.total, $0.record.winRate) > ($1.record.total, $1.record.winRate) }
+        .sorted { lhs, rhs in
+            if lhs.record.total != rhs.record.total { return lhs.record.total > rhs.record.total }
+            if lhs.record.winRate != rhs.record.winRate { return lhs.record.winRate > rhs.record.winRate }
+            return lhs.cardCode < rhs.cardCode
+        }
 
         return MatchAnalyticsReport(
             overall: overall,

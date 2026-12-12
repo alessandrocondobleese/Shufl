@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RootTabView: View {
     @Environment(LiveMatchEngine.self) private var liveMatch
+    @Environment(\.scenePhase) private var scenePhase
 
     enum AppTab: Hashable {
         case decks
@@ -23,7 +24,7 @@ struct RootTabView: View {
 
             Tab("Play", systemImage: "play.circle.fill", value: AppTab.play) {
                 NavigationStack {
-                    PlayTabView()
+                    PlayTabView(onSwitchTab: { selectedTab = $0 })
                 }
             }
             .badge(liveMatch.isMatchActive ? Text("LIVE") : nil)
@@ -45,6 +46,22 @@ struct RootTabView: View {
             if liveMatch.shouldSwitchToPlayTab {
                 selectedTab = .play
                 liveMatch.shouldSwitchToPlayTab = false
+            }
+        }
+        // Keep wall-clock round timer ticking accurately across ALL tabs and after backgrounding
+        .task(id: liveMatch.isMatchActive) {
+            guard liveMatch.isMatchActive else { return }
+            liveMatch.reconcileTimer()
+            while !Task.isCancelled && liveMatch.isMatchActive {
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled && liveMatch.isMatchActive {
+                    liveMatch.reconcileTimer()
+                }
+            }
+        }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active && liveMatch.isMatchActive {
+                liveMatch.reconcileTimer()
             }
         }
     }

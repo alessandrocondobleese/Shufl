@@ -37,6 +37,28 @@ final class HandSimulator {
     var canDraw: Bool { !library.isEmpty }
     var canMulligan: Bool { !hasMulliganed && turnNumber == 0 && !hand.isEmpty && sourceDeck.count >= 5 }
 
+    /// Simulated resources at the current turn (Turn 0 = opening hand before Turn 1 draw).
+    var simulatedResources: Int {
+        min(turnNumber, 10)
+    }
+
+    var hasSimulatedEXResource: Bool {
+        !goingFirst
+    }
+
+    var simulatedEffectiveLevel: Int {
+        simulatedResources + (hasSimulatedEXResource ? 1 : 0)
+    }
+
+    var simulatedSpendableCost: Int {
+        simulatedResources + (hasSimulatedEXResource ? 1 : 0)
+    }
+
+    func isPlayableNow(_ card: Card) -> Bool {
+        guard turnNumber > 0 || !goingFirst else { return false }
+        return card.level <= simulatedEffectiveLevel && card.cost <= simulatedSpendableCost
+    }
+
     var shieldBurstCount: Int {
         shields.filter { $0.card.hasBurst }.count
     }
@@ -56,6 +78,17 @@ final class HandSimulator {
             }
         }
         return pairs
+    }
+
+    var earliestHandLinkLevel: Int? {
+        handLinkedPairs.map { max($0.unit.level, $0.pilot.level) }.min()
+    }
+
+    var hasPlayableLinkNow: Bool {
+        handLinkedPairs.contains { pair in
+            max(pair.unit.level, pair.pilot.level) <= simulatedEffectiveLevel
+                && (pair.unit.cost + pair.pilot.cost) <= simulatedSpendableCost
+        }
     }
 
     func load(entries: [ResolvedDeckEntry]) {
@@ -87,19 +120,28 @@ final class HandSimulator {
         hasMulliganed = false
     }
 
-    /// Official Gundam TCG mulligan: return opening 5 to the bottom of the deck (shuffled with library), draw 5 fresh cards, then re-set 6 shields.
+    /// Official Gundam TCG mulligan (CR 6-2-1):
+    /// Return opening 5 to the bottom of the deck, draw 5 fresh cards from the remaining top cards,
+    /// then SHUFFLE the deck before setting 6 face-down Shields.
     func performMulligan() {
         guard canMulligan else { return }
-        var pool = library + shields
-        pool.shuffle()
         let returned = hand
+        var pool = library + shields
 
-        let drawCount = min(HypergeometricMath.openingHandSize, pool.count)
-        hand = Array(pool.prefix(drawCount))
-        pool.removeFirst(drawCount)
-
-        // Returned opening hand goes to bottom before setting shields from top
-        pool.append(contentsOf: returned)
+        if pool.count >= HypergeometricMath.openingHandSize {
+            pool.shuffle()
+            hand = Array(pool.prefix(HypergeometricMath.openingHandSize))
+            pool.removeFirst(HypergeometricMath.openingHandSize)
+            pool.append(contentsOf: returned)
+            pool.shuffle()
+        } else {
+            // Partial deck (<10 cards under construction): reshuffle all cards so hand never empties.
+            pool.append(contentsOf: returned)
+            pool.shuffle()
+            let drawCount = min(HypergeometricMath.openingHandSize, pool.count)
+            hand = Array(pool.prefix(drawCount))
+            pool.removeFirst(drawCount)
+        }
 
         let shieldCount = min(HypergeometricMath.shieldCount, pool.count)
         shields = Array(pool.prefix(shieldCount))
@@ -114,6 +156,15 @@ final class HandSimulator {
         library.removeFirst()
         hand.append(next)
         turnNumber += 1
+    }
+
+    /// Break the top face-down Shield and add it to hand (if Burst pilot/draw) or inspect it.
+    @discardableResult
+    func breakTopShield() -> SimulatedCardInstance? {
+        guard !shields.isEmpty else { return nil }
+        let broken = shields.removeFirst()
+        hand.append(broken)
+        return broken
     }
 
     var remainingCategoryOdds: [RemainingDrawOdds] {

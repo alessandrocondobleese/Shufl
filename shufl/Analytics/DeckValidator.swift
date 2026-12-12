@@ -116,14 +116,14 @@ nonisolated enum DeckValidator {
             )
         }
 
-        // Resource Deck optional check
+        // Official Resource Deck check: must be exactly 10 when populated (0/10 uses generic table Resources).
         if resourceCount > 0 && resourceCount != DeckValidationReport.officialResourceDeckSize {
             issues.append(
                 ValidationIssue(
                     id: "resource-count",
-                    severity: .warning,
+                    severity: .error,
                     title: "Resource Deck has \(resourceCount)/10 cards",
-                    detail: "Official Resource Decks contain exactly 10 cards (or leave empty to use defaults)."
+                    detail: "Official Gundam TCG Resource Decks must contain exactly 10 cards (or leave empty to use generic Resources)."
                 )
             )
         }

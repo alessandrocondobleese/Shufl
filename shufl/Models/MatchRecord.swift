@@ -4,6 +4,7 @@ import SwiftData
 @Model
 final class MatchRecord {
     var id: UUID = UUID()
+    var deckNameSnapshot: String = ""
     var deckVersionNumber: Int = 1
     var outcomeRawValue: String = MatchOutcome.win.rawValue
     var turnOrderRawValue: String = TurnOrder.first.rawValue
@@ -12,6 +13,8 @@ final class MatchRecord {
     var didMulligan: Bool = false
     var contextRawValue: String = MatchContext.casual.rawValue
     var keyCardCode: String?
+    var turnCount: Int?
+    var decidingFactorRawValue: String?
     var notes: String = ""
     var playedAt: Date = Date()
 
@@ -20,6 +23,7 @@ final class MatchRecord {
 
     init(
         deck: Deck? = nil,
+        deckNameSnapshot: String? = nil,
         deckVersionNumber: Int? = nil,
         outcome: MatchOutcome = .win,
         turnOrder: TurnOrder = .first,
@@ -28,12 +32,15 @@ final class MatchRecord {
         didMulligan: Bool = false,
         context: MatchContext = .casual,
         keyCardCode: String? = nil,
+        turnCount: Int? = nil,
+        decidingFactor: MatchDecidingFactor? = nil,
         notes: String = "",
         playedAt: Date = Date(),
         session: MatchSession? = nil
     ) {
         self.id = UUID()
         self.deck = deck
+        self.deckNameSnapshot = deckNameSnapshot ?? deck?.name ?? ""
         self.deckVersionNumber = deckVersionNumber ?? deck?.currentVersionNumber ?? 1
         self.outcomeRawValue = outcome.rawValue
         self.turnOrderRawValue = turnOrder.rawValue
@@ -42,6 +49,8 @@ final class MatchRecord {
         self.didMulligan = didMulligan
         self.contextRawValue = context.rawValue
         self.keyCardCode = keyCardCode
+        self.turnCount = turnCount
+        self.decidingFactorRawValue = decidingFactor?.rawValue
         self.notes = notes
         self.playedAt = playedAt
         self.session = session
@@ -67,6 +76,17 @@ final class MatchRecord {
         set { contextRawValue = newValue.rawValue }
     }
 
+    var decidingFactor: MatchDecidingFactor? {
+        get { decidingFactorRawValue.flatMap(MatchDecidingFactor.init(rawValue:)) }
+        set { decidingFactorRawValue = newValue?.rawValue }
+    }
+
+    var resolvedDeckName: String {
+        if let name = deck?.name, !name.isEmpty { return name }
+        if !deckNameSnapshot.isEmpty { return deckNameSnapshot }
+        return "Deleted Deck"
+    }
+
     var opponentDisplayLabel: String {
         let trimmed = opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines)
         let colorLabel = opponentColors.map(\.rawValue).joined(separator: "/")
@@ -80,7 +100,7 @@ final class MatchRecord {
         MatchRecordSnapshot(
             id: id,
             deckID: deck?.id,
-            deckName: deck?.name ?? "Deleted Deck",
+            deckName: resolvedDeckName,
             deckVersionNumber: deckVersionNumber,
             outcome: outcome,
             turnOrder: turnOrder,
@@ -91,5 +111,20 @@ final class MatchRecord {
             keyCardCode: keyCardCode,
             playedAt: playedAt
         )
+    }
+
+    static func uniqueArchetypeSuggestions(from records: [MatchRecord], limit: Int = 6) -> [String] {
+        var seen: Set<String> = []
+        var result: [String] = []
+        for record in records {
+            let trimmed = record.opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let key = trimmed.lowercased()
+            if seen.insert(key).inserted {
+                result.append(trimmed)
+                if result.count >= limit { break }
+            }
+        }
+        return result
     }
 }

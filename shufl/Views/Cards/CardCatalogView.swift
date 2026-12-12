@@ -15,6 +15,11 @@ struct CardCatalogView: View {
         GridItem(.adaptive(minimum: 112, maximum: 156), spacing: 10)
     ]
 
+    private struct CatalogQueryKey: Equatable {
+        let filter: CardFilter
+        let isLoaded: Bool
+    }
+
     var body: some View {
         Group {
             if let error = catalog.loadError {
@@ -23,6 +28,9 @@ struct CardCatalogView: View {
                     systemImage: "exclamationmark.triangle",
                     description: Text(error)
                 )
+            } else if !catalog.isLoaded {
+                ProgressView("Loading card catalog...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 0) {
                     pinnedSearchBar
@@ -63,7 +71,8 @@ struct CardCatalogView: View {
                 }
             }
         }
-        .task(id: filter) {
+        .task(id: CatalogQueryKey(filter: filter, isLoaded: catalog.isLoaded)) {
+            guard catalog.isLoaded else { return }
             let searchChanged = filter.searchText != lastSearchText
             lastSearchText = filter.searchText
             if searchChanged && !filter.searchText.isEmpty {
@@ -73,7 +82,7 @@ struct CardCatalogView: View {
             displayedCards = catalog.filtered(with: filter)
         }
         .onAppear {
-            if displayedCards.isEmpty {
+            if catalog.isLoaded && displayedCards.isEmpty {
                 displayedCards = catalog.filtered(with: filter)
             }
         }
@@ -174,6 +183,33 @@ struct CardCatalogView: View {
                     .buttonStyle(.plain)
                 }
 
+                ForEach(CardType.mainDeckTypes) { type in
+                    let isSelected = filter.types.contains(type)
+                    Button {
+                        if isSelected {
+                            filter.types.remove(type)
+                        } else {
+                            filter.types.insert(type)
+                        }
+                    } label: {
+                        Text(type.displayName)
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                Capsule()
+                                    .fill(isSelected ? type.accentColor.opacity(0.22) : Color.secondary.opacity(0.1))
+                            )
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(isSelected ? type.accentColor : .clear, lineWidth: 1.2)
+                            )
+                            .foregroundStyle(isSelected ? type.accentColor : .primary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+
                 Button {
                     filter.onlyBurst.toggle()
                 } label: {
@@ -237,9 +273,16 @@ struct CardCatalogView: View {
                                     .font(.caption2.monospaced())
                                     .foregroundStyle(.secondary)
                                 Spacer(minLength: 2)
-                                Text("L\(card.level)·C\(card.cost)")
-                                    .font(.caption2.weight(.medium).monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                if let stat = card.compactStatLabel {
+                                    Text(stat)
+                                        .font(.caption2.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(card.isBaseLike ? .teal : .orange)
+                                }
+                                if !card.isResourceLike && !card.isUnitToken && !card.isEXBase {
+                                    Text("L\(card.level)·C\(card.cost)")
+                                        .font(.caption2.weight(.medium).monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }

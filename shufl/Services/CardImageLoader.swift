@@ -20,7 +20,8 @@ nonisolated enum CardImageSize: Hashable, Sendable {
 private actor ImageDecodeLimiter {
     private let maxConcurrent: Int
     private var activeCount = 0
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var waiterOrder: [UUID] = []
+    private var waiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
 
     init(maxConcurrent: Int = 4) {
         self.maxConcurrent = maxConcurrent
@@ -32,23 +33,72 @@ private actor ImageDecodeLimiter {
             activeCount += 1
             return true
         }
-        await withCheckedContinuation { continuation in
-            waiters.append(continuation)
+        let token = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume(returning: false)
+                    return
+                }
+                waiterOrder.append(token)
+                waiters[token] = continuation
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(token) }
         }
-        if Task.isCancelled {
-            release()
-            return false
-        }
-        return true
+    }
+
+    private func cancelWaiter(_ token: UUID) {
+        guard let continuation = waiters.removeValue(forKey: token) else { return }
+        continuation.resume(returning: false)
     }
 
     func release() {
-        if let next = waiters.first {
-            waiters.removeFirst()
-            next.resume()
-        } else {
-            activeCount = max(0, activeCount - 1)
+        while !waiterOrder.isEmpty {
+            let nextID = waiterOrder.removeFirst()
+            if let next = waiters.removeValue(forKey: nextID) {
+                next.resume(returning: true)
+                return
+            }
         }
+        activeCount = max(0, activeCount - 1)
+    }
+}
+
+private actor InFlightImageTasks {
+    private struct Entry {
+        let task: Task<UIImage?, Never>
+        var refCount: Int
+    }
+
+    private var entries: [String: Entry] = [:]
+
+    func acquire(key: String, create: () -> Task<UIImage?, Never>) -> Task<UIImage?, Never> {
+        if var existing = entries[key], !existing.task.isCancelled {
+            existing.refCount += 1
+            entries[key] = existing
+            return existing.task
+        }
+        let task = create()
+        entries[key] = Entry(task: task, refCount: 1)
+        return task
+    }
+
+    func release(key: String, cancelIfUnused: Bool) {
+        guard var existing = entries[key] else { return }
+        existing.refCount -= 1
+        if existing.refCount <= 0 {
+            if cancelIfUnused {
+                existing.task.cancel()
+            }
+            entries.removeValue(forKey: key)
+        } else {
+            entries[key] = existing
+        }
+    }
+
+    func finish(key: String) {
+        entries.removeValue(forKey: key)
     }
 }
 
@@ -68,6 +118,9 @@ final class CardImageLoader {
     @ObservationIgnored
     private let limiter = ImageDecodeLimiter(maxConcurrent: 4)
 
+    @ObservationIgnored
+    private let inFlight = InFlightImageTasks()
+
     init(bundle: Bundle = .main) {
         self.imageBundleURL = bundle.url(forResource: "CardImages", withExtension: "bundle")
     }
@@ -85,23 +138,36 @@ final class CardImageLoader {
             return nil
         }
 
-        let acquired = await limiter.acquire()
-        guard acquired else { return nil }
-        defer {
-            Task { await limiter.release() }
+        let keyStr = key as String
+        let task = await inFlight.acquire(key: keyStr) {
+            Task { [limiter, cache, inFlight] in
+                defer {
+                    Task { await inFlight.finish(key: keyStr) }
+                }
+                let acquired = await limiter.acquire()
+                guard acquired else { return nil }
+                defer {
+                    Task { await limiter.release() }
+                }
+                if let cached = cache.object(forKey: key) {
+                    return cached
+                }
+                guard !Task.isCancelled else { return nil }
+                let image = await Self.decodeImage(at: url, maxPixelSize: size.maxPixelSize)
+                if let image {
+                    let bytes = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+                    cache.setObject(image, forKey: key, cost: max(bytes, 1))
+                }
+                return image
+            }
         }
-
-        if let existing = cache.object(forKey: key) {
-            return existing
+        return await withTaskCancellationHandler {
+            let result = await task.value
+            await inFlight.release(key: keyStr, cancelIfUnused: false)
+            return result
+        } onCancel: {
+            Task { await self.inFlight.release(key: keyStr, cancelIfUnused: true) }
         }
-        guard !Task.isCancelled else { return nil }
-
-        let image = await Self.decodeImage(at: url, maxPixelSize: size.maxPixelSize)
-        if let image {
-            let bytes = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
-            cache.setObject(image, forKey: key, cost: max(bytes, 1))
-        }
-        return image
     }
 
     private func cacheKey(imageName: String, size: CardImageSize) -> NSString {

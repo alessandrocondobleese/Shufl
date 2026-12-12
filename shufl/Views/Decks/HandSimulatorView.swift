@@ -8,13 +8,14 @@ struct HandSimulatorView: View {
 
     @State private var simulator = HandSimulator()
     @State private var detailCard: Card?
+    @State private var hapticCount = 0
 
     private var resolvedMain: [ResolvedDeckEntry] {
         deck.resolvedEntries(using: catalog, section: .main)
     }
 
     private let handColumns = [
-        GridItem(.adaptive(minimum: 98, maximum: 136), spacing: 10)
+        GridItem(.adaptive(minimum: 100, maximum: 140), spacing: 10)
     ]
 
     var body: some View {
@@ -28,6 +29,7 @@ struct HandSimulatorView: View {
                 .padding(.top, 48)
             } else {
                 VStack(alignment: .leading, spacing: 16) {
+                    turnOrderBar
                     controlsBar
                     statusSummaryStrip
                     if !simulator.handLinkedPairs.isEmpty {
@@ -38,25 +40,46 @@ struct HandSimulatorView: View {
                     remainingOddsSection
                 }
                 .padding()
+                .frame(maxWidth: 840)
+                .frame(maxWidth: .infinity)
             }
         }
+        .sensoryFeedback(.impact(weight: .light), trigger: hapticCount)
         .onAppear {
-            if simulator.totalDeckCount == 0 {
+            if catalog.isLoaded && simulator.totalDeckCount == 0 && !resolvedMain.isEmpty {
+                simulator.load(entries: resolvedMain)
+            }
+        }
+        .onChange(of: catalog.isLoaded) {
+            if catalog.isLoaded && !resolvedMain.isEmpty {
                 simulator.load(entries: resolvedMain)
             }
         }
         .onChange(of: deck.updatedAt) {
-            simulator.load(entries: resolvedMain)
+            if catalog.isLoaded {
+                simulator.load(entries: resolvedMain)
+            }
         }
         .sheet(item: $detailCard) { card in
             CardDetailSheet(card: card)
         }
     }
 
+    private var turnOrderBar: some View {
+        Picker("Turn Order", selection: Bindable(simulator).goingFirst) {
+            Text("Going 1st").tag(true)
+            Text("Going 2nd (EX)").tag(false)
+        }
+        .pickerStyle(.segmented)
+    }
+
     private var controlsBar: some View {
         HStack(spacing: 10) {
             Button {
-                simulator.load(entries: resolvedMain)
+                withAnimation(.snappy(duration: 0.25)) {
+                    simulator.load(entries: resolvedMain)
+                }
+                hapticCount += 1
             } label: {
                 VStack(spacing: 4) {
                     Image(systemName: "shuffle")
@@ -71,7 +94,10 @@ struct HandSimulatorView: View {
             .buttonStyle(.borderedProminent)
 
             Button {
-                simulator.performMulligan()
+                withAnimation(.snappy(duration: 0.25)) {
+                    simulator.performMulligan()
+                }
+                hapticCount += 1
             } label: {
                 VStack(spacing: 4) {
                     Image(systemName: "arrow.uturn.backward")
@@ -87,12 +113,15 @@ struct HandSimulatorView: View {
             .disabled(!simulator.canMulligan)
 
             Button {
-                simulator.drawNextCard()
+                withAnimation(.snappy(duration: 0.25)) {
+                    simulator.drawNextCard()
+                }
+                hapticCount += 1
             } label: {
                 VStack(spacing: 4) {
                     Image(systemName: "plus.rectangle.on.rectangle")
                         .font(.subheadline.weight(.semibold))
-                    Text("Draw")
+                    Text("Draw (T\(simulator.turnNumber + 1))")
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
                 }
@@ -107,9 +136,13 @@ struct HandSimulatorView: View {
     private var statusSummaryStrip: some View {
         HStack(spacing: 8) {
             StatMetricTile(
-                title: "Turn",
-                value: simulator.turnNumber == 0 ? "Opening" : "Turn \(simulator.turnNumber)",
-                subtitle: simulator.hasMulliganed ? "Mulliganed" : "Kept"
+                title: "Turn & Level",
+                value: simulator.turnNumber == 0
+                    ? (simulator.goingFirst ? "Open" : "Opp T1 · Lv.1")
+                    : "T\(simulator.turnNumber) · Lv.\(simulator.simulatedEffectiveLevel)",
+                subtitle: simulator.hasMulliganed
+                    ? "Mulliganed · \(simulator.simulatedResources) Res\(simulator.hasSimulatedEXResource ? "+EX" : "")"
+                    : "Kept · \(simulator.simulatedResources) Res\(simulator.hasSimulatedEXResource ? "+EX" : "")"
             )
             StatMetricTile(
                 title: "Hand",
@@ -126,19 +159,31 @@ struct HandSimulatorView: View {
     }
 
     private var liveLinkBanner: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label("Active Link Ready in Hand!", systemImage: "link.circle.fill")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.green)
+        let isPlayableNow = simulator.hasPlayableLinkNow
+        let onlineLevel = simulator.earliestHandLinkLevel ?? 0
+        let bannerTint: Color = isPlayableNow ? .green : .orange
+
+        return VStack(alignment: .leading, spacing: 4) {
+            Label(
+                isPlayableNow
+                    ? "Link Playable Now! (Lv.\(simulator.simulatedEffectiveLevel))"
+                    : "Link Pair in Hand — Online at Lv.\(onlineLevel)",
+                systemImage: "link.circle.fill"
+            )
+            .font(.caption.weight(.bold))
+            .foregroundStyle(bannerTint)
+
             ForEach(Array(simulator.handLinkedPairs.enumerated()), id: \.offset) { _, pair in
-                Text("\(pair.unit.name) + \(pair.pilot.pilotName ?? pair.pilot.name)")
+                let linkLv = max(pair.unit.level, pair.pilot.level)
+                let combinedCost = pair.unit.cost + pair.pilot.cost
+                Text("\(pair.unit.name) + \(pair.pilot.pilotName ?? pair.pilot.name) (Lv.\(linkLv) · C\(combinedCost))")
                     .font(.caption)
                     .foregroundStyle(.primary)
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.green.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(bannerTint.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var openingHandSection: some View {
@@ -147,26 +192,54 @@ struct HandSimulatorView: View {
                 Text("Hand (\(simulator.hand.count))")
                     .font(.headline)
                 Spacer()
-                Text("Tap a card for details")
+                Text(simulator.turnNumber == 0 ? "Tap Draw to start Turn 1" : "Green = playable now")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
 
             LazyVGrid(columns: handColumns, spacing: 10) {
                 ForEach(simulator.hand) { instance in
+                    let playable = simulator.isPlayableNow(instance.card)
                     Button {
                         detailCard = instance.card
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            CardArtworkView(imageName: instance.variant.imageName, size: .medium, cornerRadius: 8)
+                            ZStack(alignment: .topLeading) {
+                                CardArtworkView(imageName: instance.variant.imageName, size: .medium, cornerRadius: 8)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .strokeBorder(playable ? Color.green : Color.clear, lineWidth: 2)
+                                    )
+                                if playable {
+                                    Text("PLAY")
+                                        .font(.caption2.weight(.black))
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 2)
+                                        .foregroundStyle(.white)
+                                        .background(Color.green, in: Capsule())
+                                        .padding(4)
+                                }
+                            }
                             Text(instance.card.name)
                                 .font(.caption2.weight(.semibold))
                                 .lineLimit(1)
                                 .foregroundStyle(.primary)
-                            Text("Lv.\(instance.card.level) · C\(instance.card.cost) · \(instance.card.primaryType.displayName)")
-                                .font(.system(size: 10).monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                            HStack(spacing: 4) {
+                                Text("L\(instance.card.level)·C\(instance.card.cost)")
+                                    .foregroundStyle(.secondary)
+                                if let stat = instance.card.compactStatLabel {
+                                    Text(stat)
+                                        .fontWeight(.semibold)
+                                        .foregroundStyle(instance.card.isBaseLike ? .teal : .orange)
+                                }
+                                if instance.card.isDualPilotCommand {
+                                    Text("P/C")
+                                        .fontWeight(.semibold)
+                                        .foregroundStyle(.purple)
+                                }
+                            }
+                            .font(.caption2.monospacedDigit())
+                            .lineLimit(1)
                         }
                     }
                     .buttonStyle(.plain)
@@ -178,15 +251,25 @@ struct HandSimulatorView: View {
     private var shieldsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("6 Shields", systemImage: "shield.fill")
+                Label("Shields (\(simulator.shields.count))", systemImage: "shield.fill")
                     .font(.headline)
                 Spacer()
-                Toggle("Peek Shields", isOn: $simulator.revealShields)
-                    .labelsHidden()
-                Text(simulator.revealShields ? "Visible" : "Face Down")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if !simulator.shields.isEmpty {
+                    Button("Break Top") {
+                        withAnimation(.snappy(duration: 0.25)) {
+                            _ = simulator.breakTopShield()
+                        }
+                        hapticCount += 1
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                }
             }
+
+            Toggle("Peek Shields (\(simulator.revealShields ? "Visible" : "Face Down"))", isOn: $simulator.revealShields)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
@@ -201,7 +284,7 @@ struct HandSimulatorView: View {
                                             .frame(width: 72)
                                         if instance.card.hasBurst {
                                             Text("BURST")
-                                                .font(.system(size: 8, weight: .black))
+                                                .font(.caption2.weight(.black))
                                                 .padding(.horizontal, 5)
                                                 .padding(.vertical, 2)
                                                 .foregroundStyle(.white)

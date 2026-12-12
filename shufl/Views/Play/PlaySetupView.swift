@@ -8,22 +8,29 @@ struct PlaySetupView: View {
     @Query(sort: \Deck.updatedAt, order: .reverse) private var decks: [Deck]
     @Query(sort: \MatchRecord.playedAt, order: .reverse) private var existingMatches: [MatchRecord]
 
+    @State private var rollTriggerCount = 0
+
     private var activeDeck: Deck? {
-        if let id = liveMatch.selectedDeckID {
-            return decks.first(where: { $0.id == id })
+        if let id = liveMatch.selectedDeckID,
+           let matched = decks.first(where: { $0.id == id }) {
+            return matched
         }
         return decks.first
     }
 
     private var archetypeSuggestions: [String] {
-        let unique = Array(
-            NSOrderedSet(
-                array: existingMatches
-                    .map { $0.opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .filter { !$0.isEmpty }
-            )
-        ) as? [String] ?? []
-        return Array(unique.prefix(6))
+        MatchRecord.uniqueArchetypeSuggestions(from: existingMatches, limit: 6)
+    }
+
+    /// Historical Going 1st vs Going 2nd win rate hint for the selected deck to inform High Roll decisions.
+    private var deckTurnOrderHint: (first: RecordSplit, second: RecordSplit)? {
+        guard let deck = activeDeck else { return nil }
+        let snaps = deck.safeMatches.map(\.analyticsSnapshot)
+        guard snaps.count >= 2 else { return nil }
+        let first = MatchAnalytics.split(snaps.filter { $0.turnOrder == .first })
+        let second = MatchAnalytics.split(snaps.filter { $0.turnOrder == .second })
+        guard first.total > 0 || second.total > 0 else { return nil }
+        return (first, second)
     }
 
     var body: some View {
@@ -35,8 +42,11 @@ struct PlaySetupView: View {
                 startButton
             }
             .padding()
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
         }
         .navigationTitle("Play")
+        .sensoryFeedback(.impact(weight: .medium), trigger: rollTriggerCount)
         .onAppear {
             syncSelectedDeck()
         }
@@ -49,8 +59,12 @@ struct PlaySetupView: View {
         if let pending = liveMatch.pendingDeckID {
             liveMatch.selectedDeckID = pending
             liveMatch.pendingDeckID = nil
-        } else if liveMatch.selectedDeckID == nil {
+        } else if liveMatch.selectedDeckID == nil || !decks.contains(where: { $0.id == liveMatch.selectedDeckID }) {
             liveMatch.selectedDeckID = decks.first?.id
+        }
+        // Beginner-friendly default: when user has 0 decks yet, default to 2-Player Table Counter so Play works immediately!
+        if decks.isEmpty && liveMatch.mode == .soloCopilot {
+            liveMatch.mode = .tabletop2P
         }
     }
 
@@ -95,6 +109,8 @@ struct PlaySetupView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("\(mode.displayName): \(mode.subtitle)")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }
@@ -131,9 +147,17 @@ struct PlaySetupView: View {
             }
 
             if liveMatch.mode == .soloCopilot && decks.isEmpty {
-                Label("Create a deck in the Decks tab to enable the Live Deck Tracker, or switch to Tabletop 2P.", systemImage: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Build a deck in the Decks tab to track draws in Solo Copilot, or use Tabletop 2P right away.", systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                    Button("Switch to Tabletop 2P") {
+                        liveMatch.mode = .tabletop2P
+                    }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
             }
 
             Divider()
@@ -145,16 +169,20 @@ struct PlaySetupView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button {
-                        liveMatch.rollForTurnOrder()
+                        withAnimation(.snappy(duration: 0.25)) {
+                            liveMatch.rollForTurnOrder()
+                            rollTriggerCount += 1
+                        }
                     } label: {
-                        Label("High Roll (2d6)", systemImage: "die.face.5.fill")
+                        Label("Roll 2 Dice", systemImage: "die.face.5.fill")
                             .font(.caption.weight(.semibold))
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
+                            .padding(.vertical, 6)
                             .foregroundStyle(Color.accentColor)
                             .background(Color.accentColor.opacity(0.14), in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Roll two dice each for High Roll turn order")
                 }
 
                 if let roll = liveMatch.lastHighRoll {
@@ -168,6 +196,7 @@ struct PlaySetupView: View {
                                 Text("\(roll.yourTotal)")
                                     .fontWeight(.bold)
                                     .monospacedDigit()
+                                    .contentTransition(.numericText())
                             }
                             .foregroundStyle(roll.winner == .you ? Color.blue : Color.primary)
 
@@ -181,6 +210,7 @@ struct PlaySetupView: View {
                                 Text("\(roll.opponentTotal)")
                                     .fontWeight(.bold)
                                     .monospacedDigit()
+                                    .contentTransition(.numericText())
                             }
                             .foregroundStyle(roll.winner == .opponent ? Color.red : Color.primary)
                         }
@@ -192,8 +222,22 @@ struct PlaySetupView: View {
                                 roll.winner == .you ? Color.blue : (roll.winner == .opponent ? Color.red : Color.orange)
                             )
                     }
+                    .id(rollTriggerCount)
                     .padding(10)
                     .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+
+                if let hint = deckTurnOrderHint {
+                    let firstStr = hint.first.total > 0 ? "\(hint.first.winRate.percentFormatted) (\(hint.first.recordString))" : "—"
+                    let secondStr = hint.second.total > 0 ? "\(hint.second.winRate.percentFormatted) (\(hint.second.recordString))" : "—"
+                    HStack(spacing: 6) {
+                        Image(systemName: "chart.bar.xaxis")
+                            .font(.caption2)
+                            .foregroundStyle(Color.accentColor)
+                        Text("Win Rate · Going 1st: \(firstStr) vs 2nd: \(secondStr)")
+                            .font(.caption2.weight(.medium).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Picker("Turn Order", selection: Bindable(liveMatch).goingFirst) {
@@ -242,23 +286,24 @@ struct PlaySetupView: View {
                                         Circle()
                                             .strokeBorder(isSelected ? Color.primary : Color.primary.opacity(0.2), lineWidth: isSelected ? 2.2 : 0.75)
                                     )
-                                    .frame(width: 22, height: 22)
+                                    .frame(width: 24, height: 24)
                                 Text(color.shortCode)
                                     .font(.caption2.weight(isSelected ? .bold : .regular))
                                     .foregroundStyle(isSelected ? .primary : .secondary)
                             }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .background(
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .fill(isSelected ? color.swiftUIColor.opacity(0.18) : .clear)
                             )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("\(color.rawValue) opponent color")
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
 
-                TextField("Opponent deck / archetype...", text: Bindable(liveMatch).opponentArchetype)
+                TextField("Opponent's deck (e.g. Blue/White Wing, Zeon Rush)", text: Bindable(liveMatch).opponentArchetype)
                     .textFieldStyle(.roundedBorder)
 
                 if !archetypeSuggestions.isEmpty {
@@ -270,7 +315,7 @@ struct PlaySetupView: View {
                                 }
                                 .font(.caption2.weight(.medium))
                                 .padding(.horizontal, 9)
-                                .padding(.vertical, 5)
+                                .padding(.vertical, 6)
                                 .background(.secondary.opacity(0.12), in: Capsule())
                                 .buttonStyle(.plain)
                             }
@@ -285,21 +330,25 @@ struct PlaySetupView: View {
 
     private var startButton: some View {
         Button {
-            let entries = activeDeck?.resolvedEntries(using: catalog) ?? []
-            liveMatch.startMatch(
-                deckName: activeDeck?.name ?? "Quick Match",
-                deckID: activeDeck?.id,
-                deckVersion: activeDeck?.currentVersionNumber ?? 1,
-                entries: entries
-            )
+            startLiveMatch()
         } label: {
-            Label("Start \(liveMatch.mode.displayName)", systemImage: "play.fill")
+            if liveMatch.mode == .soloCopilot && !catalog.isLoaded {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Loading Card Catalog...")
+                }
                 .font(.headline)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
+                .padding(.vertical, 14)
+            } else {
+                Label("Start \(liveMatch.mode.displayName)", systemImage: "play.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+            }
         }
         .buttonStyle(.borderedProminent)
-        .disabled(liveMatch.mode == .soloCopilot && activeDeck == nil)
+        .disabled(liveMatch.mode == .soloCopilot && (activeDeck == nil || !catalog.isLoaded))
     }
 
     private func toggleOpponentColor(_ color: GundamColor) {
@@ -311,5 +360,16 @@ struct PlaySetupView: View {
             }
             liveMatch.opponentColors.append(color)
         }
+    }
+
+    private func startLiveMatch() {
+        let deck = activeDeck
+        let entries = deck?.resolvedEntries(using: catalog) ?? []
+        liveMatch.startMatch(
+            deckName: deck?.name ?? "Quick Match",
+            deckID: deck?.id,
+            deckVersion: deck?.currentVersionNumber ?? 1,
+            entries: entries
+        )
     }
 }

@@ -12,10 +12,29 @@ struct MatchesHubView: View {
     @State private var selectedContext: MatchContext? = nil
     @State private var timeWindow: MatchTimeWindow = .all
     @State private var showingLogMatch = false
+    @State private var showingCreateDeckAlert = false
+    @State private var quickDeckName = ""
+    @State private var editingMatch: MatchRecord? = nil
+    @State private var matchPendingDelete: MatchRecord? = nil
+
+    private var activeSelectedDeckID: UUID? {
+        guard let id = selectedDeckID, decks.contains(where: { $0.id == id }) else { return nil }
+        return id
+    }
+
+    private var filteredSessions: [MatchSession] {
+        sessions.filter { session in
+            if let selectedContext, session.context != selectedContext { return false }
+            if let deckID = activeSelectedDeckID {
+                return session.safeMatches.contains { $0.deck?.id == deckID }
+            }
+            return true
+        }
+    }
 
     private var filteredMatches: [MatchRecord] {
         let base = allMatches.filter { match in
-            if let selectedDeckID, match.deck?.id != selectedDeckID {
+            if let deckID = activeSelectedDeckID, match.deck?.id != deckID {
                 return false
             }
             if let selectedContext, match.context != selectedContext {
@@ -39,11 +58,18 @@ struct MatchesHubView: View {
                 } description: {
                     Text("Track your Gundam TCG games in seconds to uncover winrates, Going 1st vs 2nd splits, and matchup trends.")
                 } actions: {
-                    Button("Log First Match") {
-                        showingLogMatch = true
+                    if decks.isEmpty {
+                        Button("Create Your First Deck") {
+                            quickDeckName = ""
+                            showingCreateDeckAlert = true
+                        }
+                        .buttonStyle(.borderedProminent)
+                    } else {
+                        Button("Log First Match") {
+                            showingLogMatch = true
+                        }
+                        .buttonStyle(.borderedProminent)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(decks.isEmpty)
                 }
             } else {
                 ScrollView {
@@ -59,12 +85,12 @@ struct MatchesHubView: View {
                         } else {
                             MatchPerformanceSection(
                                 report: report,
-                                showVersionBreakdown: selectedDeckID != nil,
-                                showDeckLeaderboard: selectedDeckID == nil
+                                showVersionBreakdown: activeSelectedDeckID != nil,
+                                showDeckLeaderboard: activeSelectedDeckID == nil
                             )
                         }
 
-                        if !sessions.isEmpty {
+                        if !filteredSessions.isEmpty {
                             sessionsSection
                         }
 
@@ -73,6 +99,8 @@ struct MatchesHubView: View {
                         }
                     }
                     .padding()
+                    .frame(maxWidth: 880)
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
@@ -87,10 +115,43 @@ struct MatchesHubView: View {
                 } label: {
                     Label("Log Match", systemImage: "plus")
                 }
+                .disabled(decks.isEmpty)
             }
         }
         .sheet(isPresented: $showingLogMatch) {
-            QuickLogMatchSheet(preselectedDeck: decks.first(where: { $0.id == selectedDeckID }))
+            QuickLogMatchSheet(preselectedDeck: decks.first(where: { $0.id == activeSelectedDeckID }))
+        }
+        .alert("New Deck", isPresented: $showingCreateDeckAlert) {
+            TextField("Deck Name", text: $quickDeckName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create & Log Match") {
+                let trimmed = quickDeckName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let newDeck = Deck(name: trimmed.isEmpty ? "My Gundam Deck" : trimmed)
+                modelContext.insert(newDeck)
+                selectedDeckID = newDeck.id
+                showingLogMatch = true
+            }
+        } message: {
+            Text("Create a deck so you can track win rates and matchups for it.")
+        }
+        .sheet(item: $editingMatch) { record in
+            QuickLogMatchSheet(editingRecord: record)
+        }
+        .confirmationDialog(
+            "Delete this match record?",
+            isPresented: Binding(
+                get: { matchPendingDelete != nil },
+                set: { if !$0 { matchPendingDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Match", role: .destructive) {
+                if let target = matchPendingDelete {
+                    modelContext.delete(target)
+                }
+                matchPendingDelete = nil
+            }
+            Button("Cancel", role: .cancel) { matchPendingDelete = nil }
         }
     }
 
@@ -113,7 +174,7 @@ struct MatchesHubView: View {
                 }
 
                 Menu {
-                    Button("All Contexts") { selectedContext = nil }
+                    Button("All Settings") { selectedContext = nil }
                     Divider()
                     ForEach(MatchContext.allCases) { ctx in
                         Button {
@@ -123,7 +184,7 @@ struct MatchesHubView: View {
                         }
                     }
                 } label: {
-                    let label = selectedContext?.displayName ?? "All Contexts"
+                    let label = selectedContext?.displayName ?? "All Settings"
                     Label(label, systemImage: "trophy")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
@@ -163,7 +224,7 @@ struct MatchesHubView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
-                    ForEach(sessions) { session in
+                    ForEach(filteredSessions) { session in
                         let split = MatchAnalytics.split(session.safeMatches.map(\.analyticsSnapshot))
                         NavigationLink(value: session) {
                             VStack(alignment: .leading, spacing: 6) {
@@ -204,9 +265,12 @@ struct MatchesHubView: View {
                 .font(.headline)
 
             ForEach(filteredMatches) { match in
-                MatchRowCard(match: match, showDeckName: selectedDeckID == nil) {
-                    modelContext.delete(match)
-                }
+                MatchRowCard(
+                    match: match,
+                    showDeckName: selectedDeckID == nil,
+                    onEdit: { editingMatch = match },
+                    onDelete: { matchPendingDelete = match }
+                )
             }
         }
     }
@@ -220,6 +284,8 @@ struct DeckMatchesTabView: View {
 
     @State private var selectedVersion: Int? = nil
     @State private var timeWindow: MatchTimeWindow = .all
+    @State private var editingMatch: MatchRecord? = nil
+    @State private var matchPendingDelete: MatchRecord? = nil
 
     private var allDeckMatches: [MatchRecord] {
         deck.safeMatches
@@ -291,14 +357,38 @@ struct DeckMatchesTabView: View {
                             .font(.headline)
 
                         ForEach(filteredMatches) { match in
-                            MatchRowCard(match: match, showDeckName: false) {
-                                modelContext.delete(match)
-                            }
+                            MatchRowCard(
+                                match: match,
+                                showDeckName: false,
+                                onEdit: { editingMatch = match },
+                                onDelete: { matchPendingDelete = match }
+                            )
                         }
                     }
                 }
                 .padding()
+                .frame(maxWidth: 880)
+                .frame(maxWidth: .infinity)
             }
+        }
+        .sheet(item: $editingMatch) { record in
+            QuickLogMatchSheet(editingRecord: record)
+        }
+        .confirmationDialog(
+            "Delete this match record?",
+            isPresented: Binding(
+                get: { matchPendingDelete != nil },
+                set: { if !$0 { matchPendingDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Match", role: .destructive) {
+                if let target = matchPendingDelete {
+                    modelContext.delete(target)
+                }
+                matchPendingDelete = nil
+            }
+            Button("Cancel", role: .cancel) { matchPendingDelete = nil }
         }
     }
 
@@ -323,9 +413,13 @@ struct MatchRowCard: View {
 
     let match: MatchRecord
     var showDeckName: Bool = true
+    var onEdit: (() -> Void)? = nil
     let onDelete: () -> Void
 
     var body: some View {
+        Button {
+            onEdit?()
+        } label: {
         HStack(spacing: 12) {
             Text(match.outcome.shortLabel)
                 .font(.subheadline.weight(.black))
@@ -338,6 +432,7 @@ struct MatchRowCard: View {
                     ColorPipStack(colors: match.opponentColors, pipSize: 10)
                     Text("vs \(match.opponentDisplayLabel)")
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                     Spacer()
                     Text(match.playedAt, format: .dateTime.month().day())
@@ -347,14 +442,18 @@ struct MatchRowCard: View {
 
                 HStack(spacing: 6) {
                     if showDeckName {
-                        Text("\(match.deck?.name ?? "Deck") v\(match.deckVersionNumber)")
+                        Text("\(match.resolvedDeckName) v\(match.deckVersionNumber)")
                             .fontWeight(.medium)
+                            .lineLimit(1)
                     } else {
                         Text("v\(match.deckVersionNumber)")
                             .fontWeight(.medium)
                     }
                     Text("· \(match.turnOrder.shortLabel)")
                     Text("· \(match.context.displayName)")
+                    if let turns = match.turnCount, turns > 0 {
+                        Text("· T\(turns)")
+                    }
                     if match.didMulligan {
                         Text("· Mulligan")
                             .foregroundStyle(.orange)
@@ -363,10 +462,18 @@ struct MatchRowCard: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
 
-                if let keyCode = match.keyCardCode, let card = catalog.card(for: keyCode) {
-                    Label("MVP: \(card.name)", systemImage: "star.fill")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.orange)
+                if match.decidingFactor != nil || (match.keyCardCode != nil && catalog.card(for: match.keyCardCode ?? "") != nil) {
+                    HStack(spacing: 8) {
+                        if let factor = match.decidingFactor {
+                            Label(factor.displayName, systemImage: factor.systemImage)
+                                .foregroundStyle(.blue)
+                        }
+                        if let keyCode = match.keyCardCode, let card = catalog.card(for: keyCode) {
+                            Label("MVP: \(card.name)", systemImage: "star.fill")
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                    .font(.caption2.weight(.medium))
                 }
 
                 if !match.notes.isEmpty {
@@ -379,7 +486,14 @@ struct MatchRowCard: View {
         }
         .padding(12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
         .contextMenu {
+            if let onEdit {
+                Button(action: onEdit) {
+                    Label("Edit Match", systemImage: "pencil")
+                }
+            }
             Button(role: .destructive, action: onDelete) {
                 Label("Delete Match", systemImage: "trash")
             }

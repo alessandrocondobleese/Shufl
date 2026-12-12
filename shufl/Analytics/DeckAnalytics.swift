@@ -52,6 +52,12 @@ nonisolated struct UnitLinkSynergy: Hashable, Sendable, Identifiable {
     let totalMatchingPilotCopies: Int
     let openingComboOdds: Double
     let mulliganComboOdds: Double
+    let targetLinkLevel: Int
+    let minCombinedCost: Int
+    let bestLinkedAP: Int
+    let bestLinkedHP: Int
+    let linkTurnOddsFirst: Double
+    let linkTurnOddsSecond: Double
 
     var id: String { unit.code }
     var isOrphan: Bool { totalMatchingPilotCopies == 0 }
@@ -99,9 +105,17 @@ nonisolated struct DeckAnalyticsReport: Hashable, Sendable {
     let levelCurve: [CurveBucket]
     let colorBreakdown: [ColorCount]
     let typeBreakdown: [TypeCount]
+    let unitCount: Int
+    let purePilotCount: Int
     let dualPilotCommandCount: Int
+    let pureCommandCount: Int
+    let baseCount: Int
     let totalPilotSlotCount: Int
     let totalCommandSlotCount: Int
+    let mainOnlyCommandCount: Int
+    let actionOnlyCommandCount: Int
+    let dualTimingCommandCount: Int
+    let baseHPBreakdown: [LabelCount]
     let zoneBreakdown: [ZoneCount]
     let traitCounts: [LabelCount]
     let triggerCounts: [LabelCount]
@@ -156,26 +170,56 @@ nonisolated enum DeckAnalytics {
         }
         colorBreakdown.sort { $0.count > $1.count }
 
-        // Type breakdown (primary type + transparent dual PILOT+COMMAND counts)
+        // Type breakdown (primary type + transparent dual PILOT+COMMAND + Command timing + Base HP splits)
         var primaryTypeMap: [CardType: Int] = [:]
+        var unitTypeCount = 0
+        var purePilotCount = 0
         var dualPilotCommandCount = 0
+        var pureCommandCount = 0
+        var baseCount = 0
         var totalPilotSlotCount = 0
         var totalCommandSlotCount = 0
+        var mainOnlyCommandCount = 0
+        var actionOnlyCommandCount = 0
+        var dualTimingCommandCount = 0
+        var baseHPMap: [Int: Int] = [:]
+
         for item in consolidated {
             primaryTypeMap[item.card.primaryType, default: 0] += item.count
+            if item.card.isUnit { unitTypeCount += item.count }
             if item.card.isDualPilotCommand {
                 dualPilotCommandCount += item.count
+            } else if item.card.isPilot {
+                purePilotCount += item.count
+            } else if item.card.isCommand {
+                pureCommandCount += item.count
+            }
+            if item.card.isBase {
+                baseCount += item.count
+                baseHPMap[item.card.hp, default: 0] += item.count
             }
             if item.card.isPilot {
                 totalPilotSlotCount += item.count
             }
             if item.card.isCommand {
                 totalCommandSlotCount += item.count
+                let hasMain = item.card.triggers.contains("Main")
+                let hasAction = item.card.triggers.contains("Action")
+                if hasMain && hasAction {
+                    dualTimingCommandCount += item.count
+                } else if hasAction {
+                    actionOnlyCommandCount += item.count
+                } else {
+                    mainOnlyCommandCount += item.count
+                }
             }
         }
         let typeBreakdown = CardType.mainDeckTypes.compactMap { type -> TypeCount? in
             let count = primaryTypeMap[type] ?? 0
             return count > 0 ? TypeCount(type: type, count: count) : nil
+        }
+        let baseHPBreakdown = baseHPMap.keys.sorted().map { hp in
+            LabelCount(label: "\(hp) HP", count: baseHPMap[hp] ?? 0)
         }
 
         // Zone breakdown
@@ -227,7 +271,7 @@ nonisolated enum DeckAnalytics {
             .map { KeywordCount(keyword: $0.key, count: $0.value) }
             .sorted { ($0.count, $1.keyword.rawValue) > ($1.count, $0.keyword.rawValue) }
 
-        let burstOdds = HypergeometricMath.shieldBurstOdds(population: max(totalMain, 1), burstCount: burstCount)
+        let burstOdds = HypergeometricMath.shieldBurstOdds(population: totalMain, burstCount: burstCount)
 
         // Link Synergy Analysis
         let linkSynergy = analyzeLinks(consolidated: consolidated, deckSize: totalMain)
@@ -256,9 +300,17 @@ nonisolated enum DeckAnalytics {
             levelCurve: levelCurve,
             colorBreakdown: colorBreakdown,
             typeBreakdown: typeBreakdown,
+            unitCount: unitTypeCount,
+            purePilotCount: purePilotCount,
             dualPilotCommandCount: dualPilotCommandCount,
+            pureCommandCount: pureCommandCount,
+            baseCount: baseCount,
             totalPilotSlotCount: totalPilotSlotCount,
             totalCommandSlotCount: totalCommandSlotCount,
+            mainOnlyCommandCount: mainOnlyCommandCount,
+            actionOnlyCommandCount: actionOnlyCommandCount,
+            dualTimingCommandCount: dualTimingCommandCount,
+            baseHPBreakdown: baseHPBreakdown,
             zoneBreakdown: zoneBreakdown,
             traitCounts: traitCounts,
             triggerCounts: triggerCounts,
@@ -318,6 +370,27 @@ nonisolated enum DeckAnalytics {
                 handSize: HypergeometricMath.openingHandSize
             )
 
+            let minPilotLevel = matches.map(\.card.level).min() ?? unitItem.card.level
+            let targetLevel = max(unitItem.card.level, minPilotLevel)
+            let minPilotCost = matches.map(\.card.cost).min() ?? 1
+            let minCombinedCost = unitItem.card.cost + minPilotCost
+            let bestPilotAP = matches.map(\.card.ap).max() ?? 0
+            let bestPilotHP = matches.map(\.card.hp).max() ?? 0
+            let seenFirst = HypergeometricMath.cardsSeenForLevel(targetLevel, goingFirst: true, population: effectiveN)
+            let seenSecond = HypergeometricMath.cardsSeenForLevel(targetLevel, goingFirst: false, population: effectiveN)
+            let linkTurnFirst = HypergeometricMath.comboProbability(
+                population: effectiveN,
+                groupA: unitItem.count,
+                groupB: pilotCopies,
+                draws: seenFirst
+            )
+            let linkTurnSecond = HypergeometricMath.comboProbability(
+                population: effectiveN,
+                groupA: unitItem.count,
+                groupB: pilotCopies,
+                draws: seenSecond
+            )
+
             unitSynergies.append(
                 UnitLinkSynergy(
                     unit: unitItem.card,
@@ -325,7 +398,13 @@ nonisolated enum DeckAnalytics {
                     matchingPilots: matches,
                     totalMatchingPilotCopies: pilotCopies,
                     openingComboOdds: openingCombo,
-                    mulliganComboOdds: mulliganCombo
+                    mulliganComboOdds: mulliganCombo,
+                    targetLinkLevel: targetLevel,
+                    minCombinedCost: minCombinedCost,
+                    bestLinkedAP: unitItem.card.ap + bestPilotAP,
+                    bestLinkedHP: unitItem.card.hp + bestPilotHP,
+                    linkTurnOddsFirst: linkTurnFirst,
+                    linkTurnOddsSecond: linkTurnSecond
                 )
             )
         }

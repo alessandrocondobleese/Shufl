@@ -10,9 +10,10 @@ struct DeckVersionsSheet: View {
 
     @State private var newLabel = ""
     @State private var newNote = ""
-    @State private var baseVersionIndex: Int = -1 // -1 = previous snapshot
+    @State private var baseVersionIndex: Int = 1
     @State private var compareToCurrentDraft = true
     @State private var targetVersionNumber: Int = 1
+    @State private var snapshotToRestore: DeckSnapshot? = nil
 
     private var snapshots: [DeckSnapshot] {
         deck.safeSnapshots
@@ -31,10 +32,12 @@ struct DeckVersionsSheet: View {
         NavigationStack {
             List {
                 Section("Save New Version Snapshot") {
-                    TextField("Version label (e.g. Locals #3, Post-GD06)", text: $newLabel)
+                    TextField("Version label (e.g. Starter Upgrade, Friday Shop Night)", text: $newLabel)
                     TextField("Change notes (optional)", text: $newNote)
                     Button {
-                        _ = deck.saveSnapshot(label: newLabel, changeNote: newNote, in: modelContext)
+                        let saved = deck.saveSnapshot(label: newLabel, changeNote: newNote, in: modelContext)
+                        baseVersionIndex = saved.versionNumber
+                        targetVersionNumber = saved.versionNumber
                         newLabel = ""
                         newNote = ""
                     } label: {
@@ -126,6 +129,13 @@ struct DeckVersionsSheet: View {
                                     Text("· \(snap.decodedEntries.filter { $0.section == .main }.reduce(0) { $0 + $1.quantity }) Main")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
+                                    Spacer()
+                                    Button("Restore") {
+                                        snapshotToRestore = snap
+                                    }
+                                    .font(.caption2.weight(.semibold))
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.mini)
                                 }
                                 if !snap.changeNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                     Text(snap.changeNote)
@@ -138,7 +148,7 @@ struct DeckVersionsSheet: View {
                     }
                 }
             }
-            .navigationTitle("Versions & Diff")
+            .navigationTitle("Deck History & Changes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -151,6 +161,26 @@ struct DeckVersionsSheet: View {
                     baseVersionIndex = latest.versionNumber
                     targetVersionNumber = latest.versionNumber
                 }
+            }
+            .confirmationDialog(
+                "Restore \(snapshotToRestore?.displayTitle ?? "Version")?",
+                isPresented: Binding(
+                    get: { snapshotToRestore != nil },
+                    set: { if !$0 { snapshotToRestore = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Restore Build to Draft", role: .destructive) {
+                    if let snap = snapshotToRestore {
+                        deck.restoreSnapshot(snap, in: modelContext)
+                    }
+                    snapshotToRestore = nil
+                }
+                Button("Cancel", role: .cancel) {
+                    snapshotToRestore = nil
+                }
+            } message: {
+                Text("This replaces your current draft cards with the saved cards from this snapshot.")
             }
         }
     }

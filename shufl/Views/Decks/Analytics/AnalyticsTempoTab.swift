@@ -1,20 +1,27 @@
+import SwiftData
 import SwiftUI
 
 struct AnalyticsTempoTab: View {
     @Environment(CardCatalog.self) private var catalog
+    @Environment(\.modelContext) private var modelContext
 
+    let deck: Deck
     let resolvedEntries: [ResolvedDeckEntry]
     @Binding var goingFirst: Bool
     @Binding var mulliganStrategy: MulliganStrategy
     let simulation: MonteCarloReport?
+    let simFirst: MonteCarloReport?
+    let simSecond: MonteCarloReport?
     let isSimulating: Bool
-    let onRunSimulation: () -> Void
 
     @State private var cutCardCode: String = ""
     @State private var addCardCode: String = ""
     @State private var swapCount: Int = 2
     @State private var whatIfReport: WhatIfSwapReport?
     @State private var isRunningSwap = false
+    @State private var swapTask: Task<Void, Never>?
+    @State private var showingAddCardPicker = false
+    @State private var appliedSwapConfirmation: String? = nil
 
     private var mainCardsInDeck: [CardCount] {
         var map: [String: (Card, Int)] = [:]
@@ -27,30 +34,31 @@ struct AnalyticsTempoTab: View {
             .sorted { ($0.card.level, $0.card.name) < ($1.card.level, $1.card.name) }
     }
 
-    private var candidateAddCards: [Card] {
-        let deckColors = Set(mainCardsInDeck.compactMap(\.card.color))
-        let pool = catalog.cards.filter { card in
-            guard card.section == .main else { return false }
-            if deckColors.isEmpty { return true }
-            return card.color == nil || deckColors.contains(card.color!)
-        }
-        return pool.sorted { ($0.level, $0.cost, $0.name) < ($1.level, $1.cost, $1.name) }
+    private var deckColorSet: Set<GundamColor> {
+        Set(mainCardsInDeck.compactMap(\.card.color))
     }
 
     private var deckHasLinks: Bool {
         resolvedEntries.contains { $0.section == .main && $0.card.isUnit && $0.card.hasLinkRequirements }
     }
 
+    private func earliestLinkTurn(in sim: MonteCarloReport) -> Int {
+        sim.turns.first(where: { $0.onCurveLinkRate > 0.005 })?.turn ?? 3
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             controlsCard
+            if let first = simFirst, let second = simSecond {
+                turnOrderEdgeCard(first: first, second: second)
+            }
             if let simulation {
                 openingHandHealthCard(simulation)
                 turnByTurnPlayabilityCard(simulation)
             } else if isSimulating {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("Testing 100,000 opening hands...")
+                    Text("Testing opening hands...")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -60,27 +68,77 @@ struct AnalyticsTempoTab: View {
             }
             whatIfSwapLabCard
         }
+        .sheet(isPresented: $showingAddCardPicker) {
+            SwapAddCardPickerSheet(
+                deckColors: deckColorSet,
+                selectedCode: $addCardCode
+            )
+        }
         .onAppear {
-            if cutCardCode.isEmpty {
-                cutCardCode = mainCardsInDeck.last?.card.code ?? ""
-            }
+            healSwapSelection()
             if addCardCode.isEmpty {
-                addCardCode = candidateAddCards.first(where: { $0.isUnit && $0.level <= 2 })?.code
-                    ?? candidateAddCards.first?.code ?? ""
+                let colors = deckColorSet
+                let firstCandidate = catalog.cards.first { card in
+                    guard card.section == .main, card.isUnit, card.level <= 2 else { return false }
+                    return colors.isEmpty || (card.color.map(colors.contains) ?? true)
+                }
+                addCardCode = firstCandidate?.code ?? catalog.cards.first(where: { $0.section == .main })?.code ?? ""
             }
         }
+        .onChange(of: goingFirst) {
+            swapTask?.cancel()
+            isRunningSwap = false
+            whatIfReport = nil
+        }
+        .onChange(of: mulliganStrategy) {
+            swapTask?.cancel()
+            isRunningSwap = false
+            whatIfReport = nil
+        }
+        .onChange(of: deck.updatedAt) {
+            swapTask?.cancel()
+            isRunningSwap = false
+            whatIfReport = nil
+            healSwapSelection()
+        }
+        .onChange(of: cutCardCode) {
+            let maxQty = max(1, min(4, mainCardsInDeck.first(where: { $0.card.code == cutCardCode })?.count ?? 4))
+            if swapCount > maxQty { swapCount = maxQty }
+            whatIfReport = nil
+            appliedSwapConfirmation = nil
+        }
+        .onChange(of: addCardCode) {
+            whatIfReport = nil
+            appliedSwapConfirmation = nil
+        }
+        .onDisappear {
+            swapTask?.cancel()
+            swapTask = nil
+        }
+    }
+
+    private func healSwapSelection() {
+        if cutCardCode.isEmpty || !mainCardsInDeck.contains(where: { $0.card.code == cutCardCode }) {
+            cutCardCode = mainCardsInDeck.last?.card.code ?? ""
+        }
+        let maxQty = max(1, min(4, mainCardsInDeck.first(where: { $0.card.code == cutCardCode })?.count ?? 4))
+        if swapCount > maxQty { swapCount = maxQty }
     }
 
     // MARK: - 1. Controls
 
     private var controlsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Label("Game Start Simulation", systemImage: "cpu.fill")
                     .font(.headline)
+                InfoPopoverButton(
+                    title: "How Starts Are Simulated",
+                    message: "Shufl shuffles your deck tens of thousands of times using official Gundam TCG rules: 5-card opening hand, optional 1-time bottom-5 mulligan, Turn 1 draw, and 1 single-use EX Resource when going 2nd."
+                )
                 Spacer()
                 if let simulation {
-                    Text("\(simulation.iterations / 1000)k hands · \(String(format: "%.0fms", simulation.elapsedMilliseconds))")
+                    Text("\(simulation.iterations.formatted()) games")
                         .font(.caption2.weight(.semibold).monospacedDigit())
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
@@ -128,14 +186,66 @@ struct AnalyticsTempoTab: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    // MARK: - 2. Question 1: "Will my opening hand work, or will I brick?"
+    // MARK: - 1b. Side-by-Side Going 1st vs Going 2nd Edge
+
+    private func turnOrderEdgeCard(first: MonteCarloReport, second: MonteCarloReport) -> some View {
+        let firstT1 = first.turnMetrics(1)?.unitPlayableRate ?? 0
+        let secondT1 = second.turnMetrics(1)?.unitPlayableRate ?? 0
+        let firstBrick = first.postMulliganBrickRate
+        let secondBrick = second.postMulliganBrickRate
+        let linkTurn = min(earliestLinkTurn(in: first), earliestLinkTurn(in: second))
+        let firstLink = first.turnMetrics(linkTurn)?.onCurveLinkRate ?? 0
+        let secondLink = second.turnMetrics(linkTurn)?.onCurveLinkRate ?? 0
+
+        let recommendation: String = {
+            if secondBrick + 0.04 < firstBrick || secondT1 > firstT1 + 0.15 {
+                return "EX Resource gives a smoother early curve Going 2nd."
+            }
+            if firstBrick + 0.03 < secondBrick {
+                return "Extra card draw gives a stronger start Going 1st."
+            }
+            return "Balanced curve — choose based on the matchup."
+        }()
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Going 1st vs Going 2nd", systemImage: "die.face.5.fill")
+                    .font(.subheadline.weight(.bold))
+                Spacer()
+            }
+
+            Text(recommendation)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 8) {
+                StatMetricTile(
+                    title: "Going 1st",
+                    value: "\(Int(((1 - firstBrick) * 100).rounded()))% playable",
+                    subtitle: "T1 Unit \(firstT1.percentFormatted)" + (deckHasLinks ? " · T\(linkTurn) Link \(firstLink.percentFormatted)" : ""),
+                    tint: .blue
+                )
+                StatMetricTile(
+                    title: "Going 2nd (EX)",
+                    value: "\(Int(((1 - secondBrick) * 100).rounded()))% playable",
+                    subtitle: "T1 Unit \(secondT1.percentFormatted)" + (deckHasLinks ? " · T\(linkTurn) Link \(secondLink.percentFormatted)" : ""),
+                    tint: .orange
+                )
+            }
+        }
+        .padding(14)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    // MARK: - 2. Opening Hand Health
 
     private func openingHandHealthCard(_ sim: MonteCarloReport) -> some View {
-        let playableStartRate = max(0, 1.0 - sim.postMulliganBrickRate)
+        let playableStartRate = max(0, min(1, 1.0 - sim.postMulliganBrickRate))
         let verdict: (label: String, tint: Color) = {
             if sim.postMulliganBrickRate <= 0.08 { return ("Very Consistent", .green) }
             if sim.postMulliganBrickRate <= 0.16 { return ("Moderate Risk", .orange) }
-            return ("High Brick Risk", .red)
+            return ("Slow-Start Risk", .red)
         }()
 
         let mulliganFrequency: String = {
@@ -151,7 +261,7 @@ struct AnalyticsTempoTab: View {
             return "\(playableStartRate.percentFormatted) of your games hit \"\(sim.mulliganStrategy.displayName)\" after mulliganing."
         }()
 
-        let missedTitle = sim.mulliganStrategy == .none ? "Dead Opening Hands" : "Missed Goal Hands"
+        let missedTitle = sim.mulliganStrategy == .none ? "Slow Opening Hands" : "Missed Goal Hands"
         let missedSub = sim.mulliganStrategy == .none
             ? "No Turn 2 play in opening 5"
             : "Was \(sim.rawBrickRate.precisePercentFormatted) before mulligan"
@@ -173,12 +283,11 @@ struct AnalyticsTempoTab: View {
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
 
-            // Simple 2-color visual ratio bar (Hit vs Missed)
             GeometryReader { geo in
                 HStack(spacing: 2) {
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(verdict.tint)
-                        .frame(width: max(8, geo.size.width * playableStartRate))
+                        .frame(width: max(0, min(geo.size.width, geo.size.width * playableStartRate)))
                     if sim.postMulliganBrickRate > 0.005 {
                         RoundedRectangle(cornerRadius: 5, style: .continuous)
                             .fill(Color.red.opacity(0.35))
@@ -186,6 +295,7 @@ struct AnalyticsTempoTab: View {
                 }
             }
             .frame(height: 10)
+            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 10)], spacing: 10) {
                 StatMetricTile(
@@ -206,14 +316,14 @@ struct AnalyticsTempoTab: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    // MARK: - 3. Question 2: "What can I play on each turn?"
+    // MARK: - 3. Turn-by-Turn Playability
 
     private func turnByTurnPlayabilityCard(_ sim: MonteCarloReport) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("What You Can Play Each Turn")
                     .font(.headline)
-                Text("Chance to hold a card whose Level & Cost you can afford on each turn.")
+                Text("Chance to hold a card you can play by that turn (including your 1-use EX Resource Going 2nd and combined Unit + Pilot Link costs).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -224,7 +334,7 @@ struct AnalyticsTempoTab: View {
                     let barTint: Color = row.anyPlayableRate >= 0.85 ? .green : (row.anyPlayableRate >= 0.65 ? .blue : .orange)
                     let levelTag = goingFirst
                         ? "Lv.\(row.effectiveLevel) · \(row.cardsSeen) cards"
-                        : "Lv.\(row.effectiveLevel) (EX) · \(row.cardsSeen) cards"
+                        : "Up to Lv.\(row.effectiveLevel) · \(row.cardsSeen) cards"
 
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(alignment: .firstTextBaseline) {
@@ -264,17 +374,17 @@ struct AnalyticsTempoTab: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    // MARK: - 4. Question 3: "What happens if I swap a card?"
+    // MARK: - 4. What-If Swap Lab (Searchable Card Picker + Common Random Numbers)
 
     private var whatIfSwapLabCard: some View {
         let selectedCut = mainCardsInDeck.first(where: { $0.card.code == cutCardCode })
-        let selectedAdd = candidateAddCards.first(where: { $0.code == addCardCode })
+        let selectedAdd = catalog.card(for: addCardCode)
 
         return VStack(alignment: .leading, spacing: 12) {
             Label("Test a Card Swap", systemImage: "arrow.left.arrow.right.circle.fill")
                 .font(.headline)
 
-            Text("See how swapping a card affects your early turns without changing your saved deck.")
+            Text("Preview how swapping a card changes your early turns before editing your deck.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -284,7 +394,7 @@ struct AnalyticsTempoTab: View {
                     Text("Remove")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.red)
-                        .frame(width: 50, alignment: .leading)
+                        .frame(width: 54, alignment: .leading)
                     Spacer(minLength: 4)
                     Menu {
                         ForEach(mainCardsInDeck) { item in
@@ -306,25 +416,21 @@ struct AnalyticsTempoTab: View {
                     Text("Add")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.green)
-                        .frame(width: 50, alignment: .leading)
+                        .frame(width: 54, alignment: .leading)
                     Spacer(minLength: 4)
-                    Menu {
-                        ForEach(candidateAddCards.prefix(120)) { card in
-                            Button {
-                                addCardCode = card.code
-                            } label: {
-                                Text("\(card.name) (Lv.\(card.level)/C\(card.cost))")
-                            }
-                        }
+                    Button {
+                        showingAddCardPicker = true
                     } label: {
                         CompactMenuButtonLabel(
-                            title: selectedAdd.map { "\($0.name) (Lv.\($0.level))" } ?? "Choose card",
+                            title: selectedAdd.map { "\($0.name) (Lv.\($0.level))" } ?? "Search card...",
                             tint: .green
                         )
                     }
+                    .buttonStyle(.plain)
                 }
 
-                Stepper("Swap \(swapCount) cop\(swapCount == 1 ? "y" : "ies")", value: $swapCount, in: 1...4)
+                let maxSwappable = max(1, min(4, selectedCut?.count ?? 4))
+                Stepper("Swap \(swapCount) cop\(swapCount == 1 ? "y" : "ies")", value: $swapCount, in: 1...maxSwappable)
                     .font(.subheadline)
 
                 Button {
@@ -343,42 +449,59 @@ struct AnalyticsTempoTab: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(isRunningSwap || cutCardCode.isEmpty || addCardCode.isEmpty || cutCardCode == addCardCode)
+                .disabled(isRunningSwap || selectedCut == nil || selectedAdd == nil || cutCardCode == addCardCode)
+            }
+
+            if let confirmation = appliedSwapConfirmation {
+                Label(confirmation, systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.green)
             }
 
             if let swap = whatIfReport {
+                let linkTurn = min(earliestLinkTurn(in: swap.baseline), earliestLinkTurn(in: swap.candidate))
                 Divider()
                 Text("–\(swap.swapCount)× \(swap.cutCard.name)  →  +\(swap.swapCount)× \(swap.addCard.name)")
                     .font(.caption.weight(.bold))
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
                     deltaTile(
-                        title: "Dead Hands",
+                        title: "Slow Hands",
                         before: swap.baseline.postMulliganBrickRate,
                         after: swap.candidate.postMulliganBrickRate,
                         lowerIsBetter: true
                     )
                     deltaTile(
-                        title: "Turn 2 Play",
+                        title: "Turn 2 Unit",
+                        before: swap.baseline.turnMetrics(2)?.unitPlayableRate ?? 0,
+                        after: swap.candidate.turnMetrics(2)?.unitPlayableRate ?? 0,
+                        lowerIsBetter: false
+                    )
+                    deltaTile(
+                        title: "Turn 2 Any Play",
                         before: swap.baseline.turnMetrics(2)?.anyPlayableRate ?? 0,
                         after: swap.candidate.turnMetrics(2)?.anyPlayableRate ?? 0,
                         lowerIsBetter: false
                     )
-                    deltaTile(
-                        title: "Turn 3 Play",
-                        before: swap.baseline.turnMetrics(3)?.anyPlayableRate ?? 0,
-                        after: swap.candidate.turnMetrics(3)?.anyPlayableRate ?? 0,
-                        lowerIsBetter: false
-                    )
                     if deckHasLinks {
                         deltaTile(
-                            title: "Turn 3 Link",
-                            before: swap.baseline.turnMetrics(3)?.onCurveLinkRate ?? 0,
-                            after: swap.candidate.turnMetrics(3)?.onCurveLinkRate ?? 0,
+                            title: "Turn \(linkTurn) Link",
+                            before: swap.baseline.turnMetrics(linkTurn)?.onCurveLinkRate ?? 0,
+                            after: swap.candidate.turnMetrics(linkTurn)?.onCurveLinkRate ?? 0,
                             lowerIsBetter: false
                         )
                     }
                 }
+
+                Button {
+                    applySwapToDeck(swap)
+                } label: {
+                    Label("Apply Swap to Deck", systemImage: "checkmark.circle")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(.green)
             }
         }
         .padding(14)
@@ -400,12 +523,14 @@ struct AnalyticsTempoTab: View {
         guard let cutCard = catalog.card(for: cutCardCode),
               let addCard = catalog.card(for: addCardCode)
         else { return }
+        swapTask?.cancel()
         isRunningSwap = true
         let entriesCopy = resolvedEntries
         let first = goingFirst
         let strat = mulliganStrategy
         let qty = swapCount
-        Task {
+        swapTask = Task {
+            defer { isRunningSwap = false }
             let result = await MetalMonteCarloEngine.shared.simulateSwap(
                 entries: entriesCopy,
                 cutCard: cutCard,
@@ -414,8 +539,102 @@ struct AnalyticsTempoTab: View {
                 goingFirst: first,
                 mulliganStrategy: strat
             )
+            guard !Task.isCancelled else { return }
             whatIfReport = result
-            isRunningSwap = false
+        }
+    }
+
+    private func applySwapToDeck(_ swap: WhatIfSwapReport) {
+        var remainingToCut = swap.swapCount
+        let cutEntries = deck.entries(in: .main).filter { $0.cardCode == swap.cutCard.code }
+        for entry in cutEntries.reversed() where remainingToCut > 0 {
+            let take = min(entry.quantity, remainingToCut)
+            deck.setQuantity(for: entry, quantity: entry.quantity - take, in: modelContext)
+            remainingToCut -= take
+        }
+        let actuallySwapped = swap.swapCount - remainingToCut
+        if actuallySwapped > 0 {
+            deck.addCard(swap.addCard, quantity: actuallySwapped, section: .main, in: modelContext)
+            appliedSwapConfirmation = "Swapped –\(actuallySwapped)× \(swap.cutCard.name) → +\(actuallySwapped)× \(swap.addCard.name)"
+        }
+        whatIfReport = nil
+    }
+}
+
+private struct SwapAddCardPickerSheet: View {
+    @Environment(CardCatalog.self) private var catalog
+    @Environment(\.dismiss) private var dismiss
+
+    let deckColors: Set<GundamColor>
+    @Binding var selectedCode: String
+
+    @State private var query = ""
+    @State private var onlyDeckColors = true
+
+    private var matchingCards: [Card] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return catalog.cards.filter { card in
+            guard card.section == .main else { return false }
+            if onlyDeckColors && !deckColors.isEmpty {
+                guard card.color.map(deckColors.contains) ?? true else { return false }
+            }
+            if !needle.isEmpty {
+                return card.name.lowercased().contains(needle)
+                    || card.code.lowercased().contains(needle)
+                    || card.traits.contains { $0.lowercased().contains(needle) }
+            }
+            return true
+        }
+        .sorted { ($0.level, $0.cost, $0.name) < ($1.level, $1.cost, $1.name) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !deckColors.isEmpty {
+                    Toggle("Limit to Deck Colors", isOn: $onlyDeckColors)
+                }
+
+                ForEach(matchingCards) { card in
+                    Button {
+                        selectedCode = card.code
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 10) {
+                            CardArtworkView(imageName: card.defaultVariant.imageName, size: .thumbnail, cornerRadius: 5)
+                                .frame(width: 34)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(card.name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                HStack(spacing: 6) {
+                                    Text(card.code).font(.caption2.monospaced())
+                                    Text("Lv.\(card.level) · C\(card.cost)")
+                                    if let stat = card.compactStatLabel {
+                                        Text(stat).foregroundStyle(card.isBaseLike ? .teal : .orange)
+                                    }
+                                }
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if card.code == selectedCode {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .searchable(text: $query, prompt: "Search any Main Deck card...")
+            .navigationTitle("Choose Card to Add")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
         }
     }
 }

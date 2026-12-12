@@ -14,6 +14,8 @@ struct CardDetailSheet: View {
 
     @State private var selectedVariantID: String = ""
     @State private var addedToast: String?
+    @State private var inspectedRelatedCard: Card? = nil
+    @State private var showAllLinkMatches = false
 
     private var activeVariant: CardVariant {
         card.variant(for: selectedVariantID.isEmpty ? initialVariantID : selectedVariantID)
@@ -22,6 +24,11 @@ struct CardDetailSheet: View {
     private var matchingLinkPilots: [Card] {
         guard card.hasLinkRequirements else { return [] }
         return catalog.cards.filter { $0.isPilot && card.matchesLink(with: $0) }
+    }
+
+    private var matchingLinkUnits: [Card] {
+        guard card.isPilot else { return [] }
+        return catalog.compatibleLinkUnits(for: card)
     }
 
     private var decksContainingCard: [(deck: Deck, count: Int)] {
@@ -39,12 +46,17 @@ struct CardDetailSheet: View {
                     if let ctx = deckContext {
                         deckContextControls(deck: ctx.deck, section: ctx.section)
                     }
-                    statsGrid
+                    if !card.isResourceLike {
+                        statsGrid
+                    }
                     metadataSection
                     if !card.link.isEmpty {
                         linkSection
                     }
-                    if !card.effects.isEmpty {
+                    if card.isPilot && !matchingLinkUnits.isEmpty {
+                        reverseLinkUnitsSection
+                    }
+                    if !card.visibleEffects.isEmpty {
                         effectsSection
                     }
                     if !card.tokenCodes.isEmpty {
@@ -60,19 +72,30 @@ struct CardDetailSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    if deckContext == nil && !decks.isEmpty {
-                        Menu {
-                            ForEach(decks) { deck in
-                                Button {
-                                    deck.addCard(card, variant: activeVariant, quantity: 1, in: modelContext)
-                                    addedToast = "Added \(activeVariant.displayRarity) to \(deck.name)"
-                                } label: {
-                                    let qty = deck.totalQuantity(for: card.code)
-                                    Label(qty > 0 ? "\(deck.name) (\(qty))" : deck.name, systemImage: "plus.circle")
-                                }
+                    if deckContext == nil {
+                        if decks.isEmpty {
+                            Button {
+                                let newDeck = Deck(name: "\(card.name) Deck")
+                                modelContext.insert(newDeck)
+                                newDeck.addCard(card, variant: activeVariant, quantity: 1, in: modelContext)
+                                addedToast = "Created \(newDeck.name)"
+                            } label: {
+                                Label("New Deck", systemImage: "plus.square.on.square")
                             }
-                        } label: {
-                            Label("Add to Deck", systemImage: "plus.square.on.square")
+                        } else {
+                            Menu {
+                                ForEach(decks) { deck in
+                                    Button {
+                                        deck.addCard(card, variant: activeVariant, quantity: 1, in: modelContext)
+                                        addedToast = "Added \(activeVariant.displayRarity) to \(deck.name)"
+                                    } label: {
+                                        let qty = deck.totalQuantity(for: card.code)
+                                        Label(qty > 0 ? "\(deck.name) (\(qty))" : deck.name, systemImage: "plus.circle")
+                                    }
+                                }
+                            } label: {
+                                Label("Add to Deck", systemImage: "plus.square.on.square")
+                            }
                         }
                     }
                 }
@@ -88,13 +111,16 @@ struct CardDetailSheet: View {
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(.ultraThinMaterial, in: Capsule())
+                        .glassEffect(.regular, in: Capsule())
                         .padding(.bottom, 12)
                         .task(id: addedToast) {
                             try? await Task.sleep(for: .seconds(1.8))
                             self.addedToast = nil
                         }
                 }
+            }
+            .sheet(item: $inspectedRelatedCard) { related in
+                CardDetailSheet(card: related)
             }
             .onAppear {
                 if selectedVariantID.isEmpty {
@@ -254,12 +280,43 @@ struct CardDetailSheet: View {
         deck.addCard(card, variant: targetVariant, quantity: total, section: section, in: modelContext)
     }
 
+    @ViewBuilder
     private var statsGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-            StatMetricTile(title: "Level", value: "\(card.level)")
-            StatMetricTile(title: "Cost", value: "\(card.cost)", tint: .blue)
-            StatMetricTile(title: "AP", value: "\(card.ap)", tint: .orange)
-            StatMetricTile(title: "HP", value: "\(card.hp)", tint: .green)
+        if card.isUnitToken {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                StatMetricTile(title: "AP", value: "\(card.ap)", tint: .orange)
+                StatMetricTile(title: "HP", value: "\(card.hp)", tint: .green)
+            }
+        } else if card.isEXBase {
+            LazyVGrid(columns: [GridItem(.flexible())], spacing: 8) {
+                StatMetricTile(title: "Base HP", value: "\(card.hp)", tint: .teal)
+            }
+        } else if card.isBase {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                StatMetricTile(title: "Level", value: "\(card.level)")
+                StatMetricTile(title: "Cost", value: "\(card.cost)", tint: .blue)
+                StatMetricTile(title: "Base HP", value: "\(card.hp)", tint: .teal)
+            }
+        } else if card.isPureCommand {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                StatMetricTile(title: "Level", value: "\(card.level)")
+                StatMetricTile(title: "Cost", value: "\(card.cost)", tint: .blue)
+                StatMetricTile(title: "Timing", value: card.commandTimingLabel ?? "Command", tint: .purple)
+            }
+        } else if card.isPilot {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                StatMetricTile(title: "Level", value: "\(card.level)")
+                StatMetricTile(title: "Cost", value: "\(card.cost)", tint: .blue)
+                StatMetricTile(title: "AP Bonus", value: "+\(card.ap)", tint: .orange)
+                StatMetricTile(title: "HP Bonus", value: "+\(card.hp)", tint: .green)
+            }
+        } else {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                StatMetricTile(title: "Level", value: "\(card.level)")
+                StatMetricTile(title: "Cost", value: "\(card.cost)", tint: .blue)
+                StatMetricTile(title: "AP", value: "\(card.ap)", tint: .orange)
+                StatMetricTile(title: "HP", value: "\(card.hp)", tint: .green)
+            }
         }
     }
 
@@ -347,21 +404,80 @@ struct CardDetailSheet: View {
                 .foregroundStyle(.orange)
 
             if !matchingLinkPilots.isEmpty {
-                Text("Compatible Pilots in Catalog (\(matchingLinkPilots.count))")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                let displayedPilots = showAllLinkMatches ? matchingLinkPilots : Array(matchingLinkPilots.prefix(12))
+                HStack {
+                    Text("Compatible Pilots in Catalog (\(matchingLinkPilots.count))")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if matchingLinkPilots.count > 12 {
+                        Button(showAllLinkMatches ? "Show Less" : "Show All") {
+                            showAllLinkMatches.toggle()
+                        }
+                        .font(.caption2.weight(.semibold))
+                    }
+                }
                 WrappingChipLayout(spacing: 6, lineSpacing: 6) {
-                    ForEach(matchingLinkPilots.prefix(12)) { pilot in
-                        Text("\(pilot.code) \(pilot.name)")
-                            .font(.caption2.weight(.medium))
-                            .lineLimit(1)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(.orange.opacity(0.12), in: Capsule())
+                    ForEach(displayedPilots) { pilot in
+                        Button {
+                            inspectedRelatedCard = pilot
+                        } label: {
+                            Text("\(pilot.code) \(pilot.name)")
+                                .font(.caption2.weight(.medium))
+                                .lineLimit(1)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .foregroundStyle(.primary)
+                                .background(Color.orange.opacity(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var reverseLinkUnitsSection: some View {
+        let displayedUnits = showAllLinkMatches ? matchingLinkUnits : Array(matchingLinkUnits.prefix(12))
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Compatible Link Units (\(matchingLinkUnits.count))", systemImage: "link")
+                    .font(.headline)
+                Spacer()
+                if matchingLinkUnits.count > 12 {
+                    Button(showAllLinkMatches ? "Show Less" : "Show All") {
+                        showAllLinkMatches.toggle()
+                    }
+                    .font(.caption2.weight(.semibold))
+                }
+            }
+
+            WrappingChipLayout(spacing: 6, lineSpacing: 6) {
+                ForEach(displayedUnits) { unit in
+                    Button {
+                        inspectedRelatedCard = unit
+                    } label: {
+                        HStack(spacing: 4) {
+                            if let color = unit.color {
+                                ColorPip(color: color, size: 7)
+                            }
+                            Text("\(unit.code) \(unit.name) (Lv.\(unit.level))")
+                                .font(.caption2.weight(.medium))
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .foregroundStyle(.primary)
+                        .background(Color.blue.opacity(0.13), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -373,7 +489,7 @@ struct CardDetailSheet: View {
             Text("Effects")
                 .font(.headline)
 
-            ForEach(Array(card.effects.enumerated()), id: \.offset) { _, effect in
+            ForEach(Array(card.visibleEffects.enumerated()), id: \.offset) { _, effect in
                 VStack(alignment: .leading, spacing: 4) {
                     if !effect.triggers.isEmpty || effect.cost > 0 {
                         WrappingChipLayout(spacing: 6, lineSpacing: 4) {
@@ -403,20 +519,43 @@ struct CardDetailSheet: View {
     private var tokensSection: some View {
         let tokens = catalog.tokenCards(for: card.tokenCodes)
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Generated Unit Tokens")
+            Text("Generated Tokens")
                 .font(.headline)
             ForEach(tokens) { token in
-                HStack(spacing: 10) {
-                    CardArtworkView(imageName: token.defaultVariant.imageName, size: .thumbnail, cornerRadius: 5)
-                        .frame(width: 40)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(token.name)
-                            .font(.subheadline.weight(.semibold))
-                        Text("\(token.code) · AP \(token.ap) / HP \(token.hp)")
+                Button {
+                    inspectedRelatedCard = token
+                } label: {
+                    HStack(spacing: 10) {
+                        CardArtworkView(imageName: token.defaultVariant.imageName, size: .thumbnail, cornerRadius: 5)
+                            .frame(width: 40)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(token.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text("\(token.code) · \(token.compactStatLabel ?? "Token")")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            if !token.keywords.isEmpty || !token.traits.isEmpty {
+                                WrappingChipLayout(spacing: 4, lineSpacing: 4) {
+                                    ForEach(token.keywords) { kw in
+                                        CardBadgePill(label: kw.displayLabel, tint: .indigo)
+                                    }
+                                    ForEach(token.traits.prefix(2), id: \.self) { tr in
+                                        CardBadgePill(label: tr, tint: .secondary)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.tertiary)
                     }
+                    .padding(8)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
+                .buttonStyle(.plain)
             }
         }
     }

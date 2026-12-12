@@ -4,6 +4,7 @@ import SwiftUI
 
 struct AnalyticsCompareTab: View {
     @Environment(CardCatalog.self) private var catalog
+    @Environment(\.modelContext) private var modelContext
     @Query(sort: \Deck.updatedAt, order: .reverse) private var allDecks: [Deck]
 
     let deck: Deck
@@ -24,10 +25,14 @@ struct AnalyticsCompareTab: View {
     @State private var curveKind: CurveKind = .level
     @State private var baseSnapshotVersion: Int = 1
     @State private var otherDeckID: UUID? = nil
+    @State private var simGoingFirst: Bool = true
+    @State private var simMulliganStrategy: MulliganStrategy = .standardEarlyPlay
+    @State private var showAllDiffItems: Bool = false
 
     @State private var simA: MonteCarloReport?
     @State private var simB: MonteCarloReport?
     @State private var isSimulatingTempo = false
+    @State private var simTask: Task<Void, Never>?
 
     private var snapshots: [DeckSnapshot] {
         deck.safeSnapshots
@@ -95,13 +100,24 @@ struct AnalyticsCompareTab: View {
                 overlaidCurveCard(comp)
                 cardDiffCard(comp)
             } else {
-                ContentUnavailableView(
-                    mode == .versions ? "No Saved Versions Yet" : "No Other Decks to Compare",
-                    systemImage: "arrow.left.arrow.right",
-                    description: Text(mode == .versions
-                        ? "Save a version snapshot from the deck's ••• menu to compare v1 vs v2 builds."
-                        : "Create a second deck to compare curves, synergies, and tempo side by side.")
-                )
+                ContentUnavailableView {
+                    Label(
+                        mode == .versions ? "No Saved Versions Yet" : "No Other Decks to Compare",
+                        systemImage: "arrow.left.arrow.right"
+                    )
+                } description: {
+                    Text(mode == .versions
+                        ? "Save a snapshot of your current deck now, then compare it against future edits."
+                        : "Create a second deck to compare curves, synergies, and playability side by side.")
+                } actions: {
+                    if mode == .versions {
+                        Button("Save Snapshot v1 Now") {
+                            let saved = deck.saveSnapshot(label: "Initial Snapshot", changeNote: "", in: modelContext)
+                            baseSnapshotVersion = saved.versionNumber
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
                 .padding(.top, 24)
             }
         }
@@ -113,9 +129,19 @@ struct AnalyticsCompareTab: View {
                 otherDeckID = otherDecks.first?.id
             }
         }
-        .onChange(of: mode) { simA = nil; simB = nil }
-        .onChange(of: baseSnapshotVersion) { simA = nil; simB = nil }
-        .onChange(of: otherDeckID) { simA = nil; simB = nil }
+        .onChange(of: mode) { cancelCompareSims() }
+        .onChange(of: baseSnapshotVersion) { cancelCompareSims() }
+        .onChange(of: otherDeckID) { cancelCompareSims() }
+        .onChange(of: deck.updatedAt) { cancelCompareSims() }
+        .onDisappear { cancelCompareSims() }
+    }
+
+    private func cancelCompareSims() {
+        simTask?.cancel()
+        simTask = nil
+        isSimulatingTempo = false
+        simA = nil
+        simB = nil
     }
 
     private var selectorCard: some View {
@@ -205,22 +231,40 @@ struct AnalyticsCompareTab: View {
             StatMetricTile(
                 title: "Burst Cards",
                 value: "\(comp.reportA.burstOdds.burstCount) → \(comp.reportB.burstOdds.burstCount)",
-                subtitle: "Δ \(signedInt(comp.burstCountDelta))",
+                subtitle: "Change: \(signedInt(comp.burstCountDelta))",
                 tint: comp.burstCountDelta > 0 ? .green : (comp.burstCountDelta < 0 ? .orange : .primary)
             )
             StatMetricTile(
                 title: "Active Link Pairs",
                 value: "\(comp.reportA.linkSynergy.totalLinkPairCount) → \(comp.reportB.linkSynergy.totalLinkPairCount)",
-                subtitle: "Δ \(signedInt(comp.linkPairsDelta))",
+                subtitle: "Change: \(signedInt(comp.linkPairsDelta))",
                 tint: comp.linkPairsDelta > 0 ? .green : (comp.linkPairsDelta < 0 ? .orange : .primary)
+            )
+            let unitDelta = comp.reportB.unitCount - comp.reportA.unitCount
+            let pilotDelta = comp.reportB.totalPilotSlotCount - comp.reportA.totalPilotSlotCount
+            let cmdDelta = comp.reportB.totalCommandSlotCount - comp.reportA.totalCommandSlotCount
+            let baseDelta = comp.reportB.baseCount - comp.reportA.baseCount
+            let blockA = comp.reportA.keywordCounts.first(where: { $0.keyword == .blocker })?.count ?? 0
+            let blockB = comp.reportB.keywordCounts.first(where: { $0.keyword == .blocker })?.count ?? 0
+
+            StatMetricTile(
+                title: "Units / Pilots",
+                value: "\(comp.reportA.unitCount)/\(comp.reportA.totalPilotSlotCount) → \(comp.reportB.unitCount)/\(comp.reportB.totalPilotSlotCount)",
+                subtitle: "Units \(signedInt(unitDelta)) · Pilots \(signedInt(pilotDelta))"
+            )
+            StatMetricTile(
+                title: "Cmd / Bases / Blockers",
+                value: "\(comp.reportA.totalCommandSlotCount)/\(comp.reportA.baseCount)/\(blockA) → \(comp.reportB.totalCommandSlotCount)/\(comp.reportB.baseCount)/\(blockB)",
+                subtitle: "Cmd \(signedInt(cmdDelta)) · Bases \(signedInt(baseDelta)) · Blockers \(signedInt(blockB - blockA))"
             )
             if let splitA = comp.matchSplitA, let splitB = comp.matchSplitB {
                 let wrDelta = comp.winRateDelta ?? 0
+                let lowSample = splitA.total < 5 || splitB.total < 5
                 StatMetricTile(
                     title: "Match Win Rate",
                     value: "\(splitA.winRate.percentFormatted) → \(splitB.winRate.percentFormatted)",
-                    subtitle: "\(splitA.recordString) vs \(splitB.recordString)",
-                    tint: wrDelta >= 0 ? .green : .red
+                    subtitle: "\(splitA.recordString) vs \(splitB.recordString)\(lowSample ? " (Small sample)" : "")",
+                    tint: lowSample ? .secondary : (wrDelta >= 0 ? .green : .red)
                 )
             }
         }
@@ -229,7 +273,10 @@ struct AnalyticsCompareTab: View {
     private func metalTempoDeltaCard(
         inputs: (labelA: String, entriesA: [ResolvedDeckEntry], matchA: RecordSplit?, labelB: String, entriesB: [ResolvedDeckEntry], matchB: RecordSplit?)
     ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let canSimulate = inputs.entriesA.contains(where: { $0.section == .main })
+            && inputs.entriesB.contains(where: { $0.section == .main })
+
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("Playability Comparison", systemImage: "cpu")
                     .font(.headline)
@@ -246,7 +293,33 @@ struct AnalyticsCompareTab: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
-                .disabled(isSimulatingTempo)
+                .disabled(isSimulatingTempo || !canSimulate)
+            }
+
+            Picker("Turn Order", selection: $simGoingFirst) {
+                Text("Going 1st").tag(true)
+                Text("Going 2nd (EX)").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: simGoingFirst) {
+                cancelCompareSims()
+            }
+
+            HStack {
+                Text("Keep Hand If...")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Menu {
+                    ForEach(MulliganStrategy.allCases) { strat in
+                        Button(strat.displayName) {
+                            simMulliganStrategy = strat
+                            cancelCompareSims()
+                        }
+                    }
+                } label: {
+                    CompactMenuButtonLabel(title: simMulliganStrategy.displayName)
+                }
             }
 
             if let simA, let simB {
@@ -256,7 +329,7 @@ struct AnalyticsCompareTab: View {
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 8)], spacing: 8) {
                     StatMetricTile(
-                        title: "Dead Hands",
+                        title: "Slow Hands",
                         value: "\(simA.postMulliganBrickRate.percentFormatted) → \(simB.postMulliganBrickRate.percentFormatted)",
                         subtitle: "Change: \(signedPercent(brickDelta))",
                         tint: brickDelta < -0.005 ? .green : (brickDelta > 0.005 ? .red : .primary)
@@ -274,8 +347,12 @@ struct AnalyticsCompareTab: View {
                         tint: linkDelta > 0.005 ? .green : (linkDelta < -0.005 ? .red : .primary)
                     )
                 }
+            } else if !canSimulate {
+                Text("Add Main Deck cards to both builds before comparing playability.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             } else {
-                Text("Test 60,000 hands on both decks to compare dead hands, Turn 2 playability, and Turn 3 Links.")
+                Text("Test 60,000 hands on both decks to compare slow hands, Turn 2 playability, and Turn 3 Links.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -363,7 +440,8 @@ struct AnalyticsCompareTab: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(comp.diff.items.prefix(24)) { item in
+                let displayedItems = showAllDiffItems ? comp.diff.items : Array(comp.diff.items.prefix(24))
+                ForEach(displayedItems) { item in
                     HStack {
                         Text(item.delta > 0 ? "+\(item.delta)" : "\(item.delta)")
                             .font(.caption.weight(.bold).monospacedDigit())
@@ -386,6 +464,14 @@ struct AnalyticsCompareTab: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+
+                if comp.diff.items.count > 24 {
+                    Button(showAllDiffItems ? "Show Fewer" : "Show All \(comp.diff.items.count) Differences") {
+                        showAllDiffItems.toggle()
+                    }
+                    .font(.caption.weight(.semibold))
+                    .padding(.top, 4)
+                }
             }
         }
         .padding(14)
@@ -406,24 +492,28 @@ struct AnalyticsCompareTab: View {
     }
 
     private func runComparisonSims(entriesA: [ResolvedDeckEntry], entriesB: [ResolvedDeckEntry]) {
+        simTask?.cancel()
         isSimulatingTempo = true
-        Task {
+        let first = simGoingFirst
+        let strat = simMulliganStrategy
+        simTask = Task {
+            defer { isSimulatingTempo = false }
             async let a = MetalMonteCarloEngine.shared.simulate(
                 entries: entriesA,
-                goingFirst: true,
-                mulliganStrategy: .standardEarlyPlay,
+                goingFirst: first,
+                mulliganStrategy: strat,
                 iterations: 60_000
             )
             async let b = MetalMonteCarloEngine.shared.simulate(
                 entries: entriesB,
-                goingFirst: true,
-                mulliganStrategy: .standardEarlyPlay,
+                goingFirst: first,
+                mulliganStrategy: strat,
                 iterations: 60_000
             )
             let (resA, resB) = await (a, b)
+            guard !Task.isCancelled else { return }
             simA = resA
             simB = resB
-            isSimulatingTempo = false
         }
     }
 
@@ -433,7 +523,7 @@ struct AnalyticsCompareTab: View {
 
     private func signedFloat(_ val: Double) -> String {
         let sign = val >= 0 ? "+" : ""
-        return "Δ \(sign)\(String(format: "%.2f", val))"
+        return "Change: \(sign)\(String(format: "%.2f", val))"
     }
 
     private func signedPercent(_ val: Double) -> String {

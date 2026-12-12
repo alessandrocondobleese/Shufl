@@ -28,9 +28,18 @@ final class DeckSnapshot {
         self.deck = deck
     }
 
+    @Transient private var cachedDecodedEntries: [SnapshotCardEntry]?
+    @Transient private var cachedPayloadData: Data?
+
     var decodedEntries: [SnapshotCardEntry] {
         guard !entriesPayload.isEmpty else { return [] }
-        return (try? JSONDecoder().decode([SnapshotCardEntry].self, from: entriesPayload)) ?? []
+        if let cached = cachedDecodedEntries, cachedPayloadData == entriesPayload {
+            return cached
+        }
+        let decoded = (try? JSONDecoder().decode([SnapshotCardEntry].self, from: entriesPayload)) ?? []
+        cachedDecodedEntries = decoded
+        cachedPayloadData = entriesPayload
+        return decoded
     }
 
     var displayTitle: String {

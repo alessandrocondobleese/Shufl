@@ -33,24 +33,33 @@ nonisolated enum RoundTimerPreset: Int, CaseIterable, Hashable, Sendable, Identi
     case min30 = 30
     case min35 = 35
     case min45 = 45
+    case min60 = 60
 
     var id: Int { rawValue }
 
     var label: String {
         switch self {
-        case .off: "No Timer"
+        case .off: "Off"
         case .min30: "30m"
         case .min35: "35m"
         case .min45: "45m"
+        case .min60: "60m"
         }
     }
 
     var totalSeconds: Int { rawValue * 60 }
 }
 
+nonisolated enum ActiveTurnPlayer: String, Hashable, Sendable {
+    case you
+    case opponent
+}
+
 nonisolated struct PlayerBoardState: Hashable, Sendable {
-    static let maxShields = 6
+    static let maxShields = 8
+    static let defaultShields = 6
     static let maxResources = 10
+    static let maxEXResources = 5
     static let exBaseName = "EX Base"
     static let exBaseHP = 3
 
@@ -59,24 +68,44 @@ nonisolated struct PlayerBoardState: Hashable, Sendable {
     var baseHP: Int
     var baseMaxHP: Int
     var resources: Int
-    var hasEXResource: Bool
+    var activeResources: Int
+    var exResources: Int
+
+    var hasEXResource: Bool {
+        exResources > 0
+    }
 
     var effectiveLevel: Int {
-        resources + (hasEXResource ? 1 : 0)
+        resources + exResources
+    }
+
+    var totalSpendable: Int {
+        activeResources + exResources
     }
 
     var hasActiveBase: Bool {
         baseName != nil && baseHP > 0
     }
 
+    /// Official Gundam TCG tiebreaker #1: remaining Shields + Base card (if active).
+    var shieldAndBaseCount: Int {
+        shields + (hasActiveBase ? 1 : 0)
+    }
+
+    /// Official Gundam TCG start of Turn 1 (Player 1's turn):
+    /// - Going 1st starts with 1 active Resource (Lv.1).
+    /// - Going 2nd starts with 0 regular Resources + 1 EX Resource (Lv.1 during Opp T1),
+    ///   then gains their 1st Resource at the start of their Turn 1 (1 Res + 1 EX = Lv.2).
     static func initial(goingFirst: Bool) -> PlayerBoardState {
-        PlayerBoardState(
-            shields: maxShields,
+        let initialRes = goingFirst ? 1 : 0
+        return PlayerBoardState(
+            shields: defaultShields,
             baseName: exBaseName,
             baseHP: exBaseHP,
             baseMaxHP: exBaseHP,
-            resources: 1,
-            hasEXResource: !goingFirst
+            resources: initialRes,
+            activeResources: initialRes,
+            exResources: goingFirst ? 0 : 1
         )
     }
 }
@@ -107,11 +136,22 @@ nonisolated struct LiveCategoryOdds: Hashable, Sendable, Identifiable {
     var id: String { label }
 }
 
+nonisolated struct LiveLinkOutHint: Hashable, Sendable, Identifiable {
+    let unitName: String
+    let pilot: TrackedCardState
+    let nextDrawProbability: Double
+
+    var id: String { "\(unitName)|\(pilot.card.code)" }
+}
+
 nonisolated struct LiveMatchUndoSnapshot: Hashable, Sendable {
     let turnNumber: Int
+    let activeTurnPlayer: ActiveTurnPlayer
     let yourBoard: PlayerBoardState
     let opponentBoard: PlayerBoardState
     let seenByCardCode: [String: Int]
+    let didMulligan: Bool
+    let overtimeExtraTurn: Int
 }
 
 nonisolated enum HighRollWinner: String, Hashable, Sendable {

@@ -1,4 +1,5 @@
 import Foundation
+import os
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -33,7 +34,7 @@ private struct GeneratedTacticalBriefing {
     @Guide(description: "One concise sentence describing the deck's Gundam TCG identity, speed, and color strategy based strictly on the provided stats.")
     var archetypeSummary: String
 
-    @Guide(description: "Exactly 3 short bullet strings highlighting the deck's strongest statistical advantages citing exact provided numbers.")
+    @Guide(description: "1 to 3 short bullet strings highlighting the deck's strongest statistical advantages citing exact provided numbers.")
     var strengths: [String]
 
     @Guide(description: "0 to 3 short bullet strings ONLY for genuine weaknesses listed under 'Real Warnings' in the stats. Never turn a good stat or 'None' into a warning. Return an empty list if there are no real warnings.")
@@ -54,6 +55,8 @@ private struct GeneratedTacticalBriefing {
 #endif
 
 nonisolated enum TacticalAnalystService {
+    private static let logger = Logger(subsystem: "shufl", category: "TacticalAnalyst")
+
     static var isAppleIntelligenceAvailable: Bool {
         #if canImport(FoundationModels)
         if case .available = SystemLanguageModel.default.availability {
@@ -72,6 +75,12 @@ nonisolated enum TacticalAnalystService {
         tempoSecond: MonteCarloReport,
         matches: MatchAnalyticsReport?
     ) async -> TacticalDeckBriefing {
+        let realWarnings = collectRealWarnings(
+            analytics: analytics,
+            synergy: synergy,
+            tempoFirst: tempoFirst
+        )
+
         #if canImport(FoundationModels)
         if case .available = SystemLanguageModel.default.availability {
             let dossier = buildFactualDossier(
@@ -80,7 +89,8 @@ nonisolated enum TacticalAnalystService {
                 synergy: synergy,
                 tempoFirst: tempoFirst,
                 tempoSecond: tempoSecond,
-                matches: matches
+                matches: matches,
+                realWarnings: realWarnings
             )
 
             do {
@@ -90,31 +100,38 @@ nonisolated enum TacticalAnalystService {
                     Write in simple, plain, everyday player English—avoid academic or statistical jargon.
                     Use ONLY the exact numbers provided in the deck stats below. Never invent cards or numbers.
                     Keep every bullet short and easy to scan in seconds.
-                    Remember official Gundam TCG rules: Going 1st draws on Turn 1 (+1 card seen at each Level); Going 2nd starts with 1 EX Resource (+1 Level & Cost early).
+                    Remember official Gundam TCG rules: Going 1st draws on Turn 1 (+1 card seen at each Level); Going 2nd starts with 1 EX Resource (+1 Level & Cost once early).
                     """
                 )
                 let response = try await session.respond(
                     to: dossier,
-                    generating: GeneratedTacticalBriefing.self
+                    generating: GeneratedTacticalBriefing.self,
+                    options: GenerationOptions(temperature: 0.2)
                 )
                 let out = response.content
                 let cleanMatchup = out.matchupTakeaway.trimmingCharacters(in: .whitespacesAndNewlines)
-                let cleanBottlenecks = out.bottlenecks
-                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .filter { item in
-                        guard !item.isEmpty else { return false }
-                        let lower = item.lowercased()
-                        // Guard against on-device LLM echoing "None" / "no orphan" / "no missing" as a warning
-                        if lower.contains("orphans: none")
-                            || lower.contains("no missing link")
-                            || lower.contains("no orphan")
-                            || lower == "none"
-                            || lower == "none."
-                        {
-                            return false
+                // Programmatic guard: if there are zero real warnings in the dossier, never display hallucinated warnings.
+                let cleanBottlenecks: [String]
+                if realWarnings.isEmpty {
+                    cleanBottlenecks = []
+                } else {
+                    cleanBottlenecks = out.bottlenecks
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { item in
+                            guard !item.isEmpty else { return false }
+                            let lower = item.lowercased()
+                            if lower.contains("orphans: none")
+                                || lower.contains("no missing link")
+                                || lower.contains("no orphan")
+                                || lower.contains("no major weakness")
+                                || lower == "none"
+                                || lower == "none."
+                            {
+                                return false
+                            }
+                            return true
                         }
-                        return true
-                    }
+                }
                 return TacticalDeckBriefing(
                     archetypeSummary: out.archetypeSummary,
                     strengths: Array(out.strengths.prefix(3)),
@@ -126,8 +143,10 @@ nonisolated enum TacticalAnalystService {
                     source: .appleIntelligence,
                     generatedAt: Date()
                 )
+            } catch is CancellationError {
+                // Propagate clean fallback without noisy log
             } catch {
-                // Fall through cleanly to deterministic engine
+                logger.notice("FoundationModels briefing fell back to deterministic engine: \(error.localizedDescription, privacy: .public)")
             }
         }
         #endif
@@ -142,6 +161,38 @@ nonisolated enum TacticalAnalystService {
         )
     }
 
+    private static func collectRealWarnings(
+        analytics: DeckAnalyticsReport,
+        synergy: AdvancedSynergyReport,
+        tempoFirst: MonteCarloReport
+    ) -> [String] {
+        var warnings: [String] = []
+        if analytics.mainDeckCount != 50 {
+            warnings.append("Main Deck has \(analytics.mainDeckCount)/50 cards (not tournament legal)")
+        }
+        if analytics.colorBreakdown.filter({ $0.color != nil }).count > 2 {
+            warnings.append("Deck uses more than 2 colors (not tournament legal)")
+        }
+        if tempoFirst.postMulliganBrickRate >= 0.12 {
+            warnings.append(String(format: "High dead opening hand rate going 1st: %.1f%% after mulligan", tempoFirst.postMulliganBrickRate * 100))
+        }
+        if !analytics.linkSynergy.orphanUnits.isEmpty {
+            let names = analytics.linkSynergy.orphanUnits.prefix(5).map { "\($0.unit.name) (\($0.unitCopies)x)" }.joined(separator: ", ")
+            let suffix = analytics.linkSynergy.orphanUnits.count > 5 ? " +\(analytics.linkSynergy.orphanUnits.count - 5) more" : ""
+            warnings.append("Unpaired Link Units (0 matching Pilots): \(names)\(suffix)")
+        }
+        if !synergy.underSupportedTraitPayoffs.isEmpty {
+            let items = synergy.underSupportedTraitPayoffs.prefix(3).map {
+                "\($0.payoffCard.name) needs (\($0.requiredTrait)) but only has \($0.enablerCopies) other matching cards"
+            }.joined(separator: "; ")
+            warnings.append("Low trait support: \(items)")
+        }
+        if analytics.burstOdds.burstCount < 8 && analytics.mainDeckCount > 0 {
+            warnings.append("Low Burst count: only \(analytics.burstOdds.burstCount) Burst cards")
+        }
+        return warnings
+    }
+
     // MARK: - Factual Prompt Dossier
 
     private static func buildFactualDossier(
@@ -150,39 +201,28 @@ nonisolated enum TacticalAnalystService {
         synergy: AdvancedSynergyReport,
         tempoFirst: MonteCarloReport,
         tempoSecond: MonteCarloReport,
-        matches: MatchAnalyticsReport?
+        matches: MatchAnalyticsReport?,
+        realWarnings: [String]
     ) -> String {
         let colors = analytics.colorBreakdown.map { "\($0.displayName) \($0.count)" }.joined(separator: ", ")
-        let types = analytics.typeBreakdown.map { "\($0.type.displayName) \($0.count)" }.joined(separator: ", ")
+        let levelBuckets = analytics.levelCurve.filter { $0.totalCount > 0 }.map { "L\($0.value):\($0.totalCount)" }.joined(separator: " ")
+        let topTraits = analytics.traitCounts.prefix(3).map { "\($0.label)(\($0.count))" }.joined(separator: ", ")
+        let topKeywords = analytics.keywordCounts.prefix(3).map { "\($0.keyword.rawValue)(\($0.count))" }.joined(separator: ", ")
+        let t1First = tempoFirst.turnMetrics(1)?.anyPlayableRate ?? 0
         let t2First = tempoFirst.turnMetrics(2)?.anyPlayableRate ?? 0
         let t3First = tempoFirst.turnMetrics(3)?.anyPlayableRate ?? 0
         let t3LinkFirst = tempoFirst.turnMetrics(3)?.onCurveLinkRate ?? 0
+        let t1Second = tempoSecond.turnMetrics(1)?.anyPlayableRate ?? 0
         let t2Second = tempoSecond.turnMetrics(2)?.anyPlayableRate ?? 0
-        let t3Second = tempoSecond.turnMetrics(3)?.onCurveLinkRate ?? 0
-
-        var realWarnings: [String] = []
-        if tempoFirst.postMulliganBrickRate >= 0.12 {
-            realWarnings.append(String(format: "High dead opening hand rate going 1st: %.1f%% after mulligan", tempoFirst.postMulliganBrickRate * 100))
-        }
-        if !analytics.linkSynergy.orphanUnits.isEmpty {
-            let names = analytics.linkSynergy.orphanUnits.map { "\($0.unit.name) (\($0.unitCopies)x)" }.joined(separator: ", ")
-            realWarnings.append("Unpaired Link Units (0 matching Pilots): \(names)")
-        }
-        if !synergy.underSupportedTraitPayoffs.isEmpty {
-            let items = synergy.underSupportedTraitPayoffs.prefix(3).map {
-                "\($0.payoffCard.name) needs (\($0.requiredTrait)) but only has \($0.enablerCopies) other matching cards"
-            }.joined(separator: "; ")
-            realWarnings.append("Low trait support: \(items)")
-        }
-        if analytics.burstOdds.burstCount < 8 {
-            realWarnings.append("Low Burst count: only \(analytics.burstOdds.burstCount) Burst cards")
-        }
+        let t3PlaySecond = tempoSecond.turnMetrics(3)?.anyPlayableRate ?? 0
+        let t3LinkSecond = tempoSecond.turnMetrics(3)?.onCurveLinkRate ?? 0
 
         var lines: [String] = [
             "Deck: \(deckName) (\(analytics.mainDeckCount)/50 cards)",
             "Colors: \(colors)",
-            "Types: \(types) (Dual Pilot/Command: \(analytics.dualPilotCommandCount))",
-            String(format: "Curve: Avg Level %.1f, Avg Cost %.1f", analytics.averageLevel, analytics.averageCost),
+            "Composition: \(analytics.unitCount) Units, \(analytics.purePilotCount) Pilots, \(analytics.dualPilotCommandCount) Dual Pilot/Cmd, \(analytics.pureCommandCount) Commands (\(analytics.actionOnlyCommandCount + analytics.dualTimingCommandCount) Action), \(analytics.baseCount) Bases",
+            String(format: "Curve: Avg Level %.1f, Avg Cost %.1f | Levels: %@", analytics.averageLevel, analytics.averageCost, levelBuckets),
+            "Themes: Traits [\(topTraits.isEmpty ? "None" : topTraits)] | Keywords [\(topKeywords.isEmpty ? "None" : topKeywords)]",
             String(format: "Unit Stats: %d Units, Avg AP %.1f / HP %.1f, Stats/Cost %.1f vs Format %.1f",
                    analytics.unitCombatStats.unitCount,
                    analytics.unitCombatStats.averageAP,
@@ -194,19 +234,23 @@ nonisolated enum TacticalAnalystService {
                    analytics.burstOdds.atLeastOne * 100,
                    analytics.burstOdds.expectedInSixShields),
             "Links: \(analytics.linkSynergy.totalLinkPairCount) active pairs, \(analytics.linkSynergy.coveredLinkedUnitCopies)/\(analytics.linkSynergy.totalLinkedUnitCopies) Link Units paired, \(analytics.linkSynergy.linkedPilotCopies)/\(analytics.linkSynergy.totalPilotCopies) Pilots paired",
-            String(format: "Going 1st (%d simulated games): Dead hands before mulligan %.1f%%, after mulligan %.1f%%, Turn 2 play %.0f%%, Turn 3 play %.0f%%, Turn 3 Link %.0f%%",
+            String(format: "Going 1st (%d games): Mulligan %.0f%%, Dead hands %.1f%% -> %.1f%%, T1 %.0f%%, T2 %.0f%%, T3 %.0f%%, T3 Link %.0f%%",
                    tempoFirst.iterations,
+                   tempoFirst.mulliganTriggerRate * 100,
                    tempoFirst.rawBrickRate * 100,
                    tempoFirst.postMulliganBrickRate * 100,
+                   t1First * 100,
                    t2First * 100,
                    t3First * 100,
                    t3LinkFirst * 100),
-            String(format: "Going 2nd with EX Resource (%d simulated games): Dead hands before mulligan %.1f%%, after mulligan %.1f%%, Turn 2 play %.0f%%, Turn 3 Link %.0f%%",
+            String(format: "Going 2nd with EX (%d games): Dead hands %.1f%% -> %.1f%%, T1 %.0f%%, T2 %.0f%%, T3 %.0f%%, T3 Link %.0f%%",
                    tempoSecond.iterations,
                    tempoSecond.rawBrickRate * 100,
                    tempoSecond.postMulliganBrickRate * 100,
+                   t1Second * 100,
                    t2Second * 100,
-                   t3Second * 100),
+                   t3PlaySecond * 100,
+                   t3LinkSecond * 100),
         ]
 
         if !realWarnings.isEmpty {
@@ -216,8 +260,9 @@ nonisolated enum TacticalAnalystService {
         }
 
         if let matches, matches.overall.total >= 3 {
-            let best = matches.matchupsByArchetype.max(by: { $0.record.winRate < $1.record.winRate })
-            let worst = matches.matchupsByArchetype.min(by: { $0.record.winRate < $1.record.winRate })
+            let qualifiedMatchups = matches.matchupsByArchetype.filter { $0.record.total >= 3 }
+            let best = qualifiedMatchups.max(by: { $0.record.wilsonBounds.lower < $1.record.wilsonBounds.lower })
+            let worst = qualifiedMatchups.min(by: { $0.record.wilsonBounds.upper < $1.record.wilsonBounds.upper })
             lines.append(
                 String(format: "Match History (%d games): Record %@ (%.0f%% WR), Going 1st %.0f%% (%@), Going 2nd %.0f%% (%@)",
                        matches.overall.total,
@@ -229,7 +274,7 @@ nonisolated enum TacticalAnalystService {
                        matches.goingSecond.recordString)
             )
             if let best, let worst, best.label != worst.label {
-                lines.append("Best Matchup: \(best.label) (\(best.record.recordString)); Toughest Matchup: \(worst.label) (\(worst.record.recordString))")
+                lines.append("Best Matchup (3+ games): \(best.label) (\(best.record.recordString)); Toughest Matchup (3+ games): \(worst.label) (\(worst.record.recordString))")
             }
         }
 
@@ -251,8 +296,9 @@ nonisolated enum TacticalAnalystService {
             .prefix(2)
             .joined(separator: "/")
 
+        let unitShare = analytics.mainDeckCount > 0 ? Double(analytics.unitCount) / Double(analytics.mainDeckCount) : 0
         let speedLabel: String
-        if analytics.averageLevel <= 3.1 {
+        if analytics.averageLevel <= 3.1 && unitShare >= 0.48 {
             speedLabel = "fast early-game"
         } else if analytics.averageLevel <= 4.0 {
             speedLabel = "balanced midrange"
@@ -279,11 +325,18 @@ nonisolated enum TacticalAnalystService {
             strengths.append(String(format: "Above-average Unit stats: %.1f stats per Cost vs %.1f format average.", synergy.deckOverallEfficiency, synergy.formatOverallEfficiency))
         }
         if strengths.isEmpty {
-            strengths.append(String(format: "Mulliganing helps a lot, cutting dead opening hands from %.0f%% down to %.0f%%.", tempoFirst.rawBrickRate * 100, tempoFirst.postMulliganBrickRate * 100))
+            if tempoFirst.rawBrickRate > tempoFirst.postMulliganBrickRate + 0.01 {
+                strengths.append(String(format: "Mulliganing helps noticeably, cutting dead opening hands from %.0f%% down to %.0f%%.", tempoFirst.rawBrickRate * 100, tempoFirst.postMulliganBrickRate * 100))
+            } else {
+                strengths.append("Balanced curve profile across \(analytics.unitCount) Units and \(analytics.totalCommandSlotCount) Commands.")
+            }
         }
 
-        // Watch Out
+        // Watch Out (only genuine weaknesses — empty if everything looks healthy)
         var bottlenecks: [String] = []
+        if analytics.mainDeckCount != 50 {
+            bottlenecks.append("Main Deck currently has \(analytics.mainDeckCount)/50 cards.")
+        }
         if tempoFirst.postMulliganBrickRate >= 0.12 {
             bottlenecks.append(String(format: "Slow starts going 1st: %.0f%% of hands still have no Turn 2 play even after a mulligan.", tempoFirst.postMulliganBrickRate * 100))
         }
@@ -295,11 +348,8 @@ nonisolated enum TacticalAnalystService {
             let top = synergy.underSupportedTraitPayoffs[0]
             bottlenecks.append("\(top.payoffCard.name) only has \(top.enablerCopies) other (\(top.requiredTrait)) cards to trigger it.")
         }
-        if analytics.burstOdds.burstCount < 8 {
+        if analytics.burstOdds.burstCount < 8 && analytics.mainDeckCount > 0 {
             bottlenecks.append(String(format: "Low Burst count (%d cards): %.0f%% chance to see at least 1 in 6 Shields.", analytics.burstOdds.burstCount, analytics.burstOdds.atLeastOne * 100))
-        }
-        if bottlenecks.isEmpty {
-            bottlenecks.append("No major gaps found—your curve, Links, and Shields look well balanced.")
         }
 
         // Mulligan plans

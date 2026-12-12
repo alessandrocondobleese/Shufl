@@ -29,6 +29,9 @@ nonisolated struct CardFilter: Hashable, Sendable {
     var onlyBurst: Bool = false
     var onlyWithLink: Bool = false
     var onlyDualPilotCommand: Bool = false
+    var minAP: Int? = nil
+    var minHP: Int? = nil
+    var linkQuery: String = ""
     var sortOrder: CardSortOrder = .codeAscending
 
     var isActive: Bool {
@@ -45,6 +48,9 @@ nonisolated struct CardFilter: Hashable, Sendable {
             || onlyBurst
             || onlyWithLink
             || onlyDualPilotCommand
+            || minAP != nil
+            || minHP != nil
+            || !linkQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var activeFilterCount: Int {
@@ -61,6 +67,8 @@ nonisolated struct CardFilter: Hashable, Sendable {
         if onlyBurst { count += 1 }
         if onlyWithLink { count += 1 }
         if onlyDualPilotCommand { count += 1 }
+        if minAP != nil || minHP != nil { count += 1 }
+        if !linkQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { count += 1 }
         return count
     }
 
@@ -69,7 +77,12 @@ nonisolated struct CardFilter: Hashable, Sendable {
         self = CardFilter(searchText: searchText, sectionScope: scope, sortOrder: sortOrder)
     }
 
-    func matches(_ card: Card, precomputedSearchText: String? = nil) -> Bool {
+    func matches(
+        _ card: Card,
+        precomputedSearchText: String? = nil,
+        normalizedNeedle: String? = nil,
+        normalizedLinkNeedle: String? = nil
+    ) -> Bool {
         if let sectionScope, card.section != sectionScope {
             return false
         }
@@ -94,8 +107,19 @@ nonisolated struct CardFilter: Hashable, Sendable {
             return false
         }
 
+        // Inclusive zone matching: Space matches Space AND Space/Earth; Earth matches Earth AND Space/Earth.
         if !zones.isEmpty {
-            guard let zone = card.zone, zones.contains(zone) else { return false }
+            guard let zone = card.zone else { return false }
+            let zoneMatches: Bool
+            switch zone {
+            case .space:
+                zoneMatches = zones.contains(.space)
+            case .earth:
+                zoneMatches = zones.contains(.earth)
+            case .spaceEarth:
+                zoneMatches = zones.contains(.spaceEarth) || zones.contains(.space) || zones.contains(.earth)
+            }
+            if !zoneMatches { return false }
         }
 
         if !sets.isEmpty && !sets.contains(card.setCode) {
@@ -111,8 +135,7 @@ nonisolated struct CardFilter: Hashable, Sendable {
         }
 
         if !keywords.isEmpty {
-            let cardKeywordNames = Set(card.keywords.map(\.name))
-            if keywords.isDisjoint(with: cardKeywordNames) { return false }
+            if !card.keywords.contains(where: { keywords.contains($0.name) }) { return false }
         }
 
         if onlyBurst && !card.hasBurst {
@@ -127,9 +150,26 @@ nonisolated struct CardFilter: Hashable, Sendable {
             return false
         }
 
-        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty {
-            let needle = trimmed.lowercased()
+        if let minAP {
+            guard card.isUnit || card.isUnitToken || card.isPilot, card.ap >= minAP else { return false }
+        }
+
+        if let minHP {
+            guard card.isUnit || card.isUnitToken || card.isPilot || card.isBaseLike, card.hp >= minHP else { return false }
+        }
+
+        let linkNeedle = normalizedLinkNeedle ?? linkQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !linkNeedle.isEmpty {
+            let matchesLinkPilot = card.link.pilots.contains { $0.lowercased().contains(linkNeedle) }
+            let matchesLinkTrait = card.link.traits.contains { $0.lowercased().contains(linkNeedle) }
+            let matchesOwnPilot = card.pilotName?.lowercased().contains(linkNeedle) ?? false
+            if !(matchesLinkPilot || matchesLinkTrait || matchesOwnPilot) {
+                return false
+            }
+        }
+
+        let needle = normalizedNeedle ?? searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !needle.isEmpty {
             if let haystack = precomputedSearchText {
                 if !haystack.contains(needle) {
                     return false
@@ -152,7 +192,16 @@ nonisolated struct CardFilter: Hashable, Sendable {
     }
 
     func apply(to cards: [Card], searchIndex: [String: String]? = nil) -> [Card] {
-        let filtered = cards.filter { matches($0, precomputedSearchText: searchIndex?[$0.code]) }
+        let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let linkNeedle = linkQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filtered = cards.filter {
+            matches(
+                $0,
+                precomputedSearchText: searchIndex?[$0.code],
+                normalizedNeedle: needle,
+                normalizedLinkNeedle: linkNeedle
+            )
+        }
         return filtered.sorted { lhs, rhs in
             switch sortOrder {
             case .codeAscending:

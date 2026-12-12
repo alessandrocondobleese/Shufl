@@ -3,10 +3,15 @@ import SwiftUI
 
 struct SessionDetailView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
 
     let session: MatchSession
 
     @State private var showingLogMatch = false
+    @State private var editingMatch: MatchRecord? = nil
+    @State private var matchPendingDelete: MatchRecord? = nil
+    @State private var showingDeleteSessionConfirm = false
+    @State private var pendingDeleteSession = false
 
     private var report: MatchAnalyticsReport {
         MatchAnalytics.analyze(matches: session.safeMatches.map(\.analyticsSnapshot))
@@ -61,58 +66,122 @@ struct SessionDetailView: View {
                             .font(.headline)
 
                         ForEach(Array(session.safeMatches.enumerated()), id: \.element.id) { idx, match in
-                            HStack(spacing: 10) {
-                                Text("R\(idx + 1)")
-                                    .font(.caption.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 26)
+                            Button {
+                                editingMatch = match
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Text("R\(idx + 1)")
+                                        .font(.caption.weight(.bold).monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 26)
 
-                                Text(match.outcome.shortLabel)
-                                    .font(.caption.weight(.black))
-                                    .frame(width: 26, height: 26)
-                                    .foregroundStyle(.white)
-                                    .background(match.outcome.accentColor, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    Text(match.outcome.shortLabel)
+                                        .font(.caption.weight(.black))
+                                        .frame(width: 26, height: 26)
+                                        .foregroundStyle(.white)
+                                        .background(match.outcome.accentColor, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
 
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 6) {
-                                        ColorPipStack(colors: match.opponentColors, pipSize: 9)
-                                        Text("vs \(match.opponentDisplayLabel)")
-                                            .font(.subheadline.weight(.semibold))
-                                    }
-                                    HStack(spacing: 6) {
-                                        Text("\(match.deck?.name ?? "Deck") v\(match.deckVersionNumber)")
-                                        Text("· \(match.turnOrder.shortLabel)")
-                                        if match.didMulligan {
-                                            Text("· Mulligan")
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 6) {
+                                            ColorPipStack(colors: match.opponentColors, pipSize: 9)
+                                            Text("vs \(match.opponentDisplayLabel)")
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
                                         }
+                                        HStack(spacing: 6) {
+                                            Text("\(match.resolvedDeckName) v\(match.deckVersionNumber)")
+                                            Text("· \(match.turnOrder.shortLabel)")
+                                            if match.didMulligan {
+                                                Text("· Mulligan")
+                                            }
+                                        }
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
                                     }
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                }
 
-                                Spacer()
+                                    Spacer()
+                                }
+                                .padding(10)
+                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
-                            .padding(10)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button {
+                                    editingMatch = match
+                                } label: {
+                                    Label("Edit Round", systemImage: "pencil")
+                                }
+                                Button(role: .destructive) {
+                                    matchPendingDelete = match
+                                } label: {
+                                    Label("Delete Round", systemImage: "trash")
+                                }
+                            }
                         }
                     }
                 }
             }
             .padding()
+            .frame(maxWidth: 880)
+            .frame(maxWidth: .infinity)
         }
         .navigationTitle(session.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
                     showingLogMatch = true
                 } label: {
                     Label("Add Round", systemImage: "plus")
                 }
+
+                Button(role: .destructive) {
+                    showingDeleteSessionConfirm = true
+                } label: {
+                    Label("Delete Session", systemImage: "trash")
+                }
             }
         }
         .sheet(isPresented: $showingLogMatch) {
             QuickLogMatchSheet(preselectedSession: session)
+        }
+        .sheet(item: $editingMatch) { record in
+            QuickLogMatchSheet(editingRecord: record)
+        }
+        .confirmationDialog(
+            "Delete this round?",
+            isPresented: Binding(
+                get: { matchPendingDelete != nil },
+                set: { if !$0 { matchPendingDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Round", role: .destructive) {
+                if let target = matchPendingDelete {
+                    modelContext.delete(target)
+                }
+                matchPendingDelete = nil
+            }
+            Button("Cancel", role: .cancel) { matchPendingDelete = nil }
+        }
+        .confirmationDialog(
+            "Delete \"\(session.displayName)\"?",
+            isPresented: $showingDeleteSessionConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Session", role: .destructive) {
+                pendingDeleteSession = true
+                dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The session will be removed. Logged match records will remain in Matches.")
+        }
+        .onDisappear {
+            if pendingDeleteSession {
+                pendingDeleteSession = false
+                modelContext.delete(session)
+            }
         }
     }
 }

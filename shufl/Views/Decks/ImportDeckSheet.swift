@@ -7,11 +7,14 @@ struct ImportDeckSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
+    var onImported: ((Deck) -> Void)? = nil
+
     @State private var deckName = ""
     @State private var rawText = ""
+    @State private var parsed = DeckImportResult(entries: [], unknownLines: [], suggestedName: nil)
 
-    private var parsed: DeckImportResult {
-        DeckListCodec.parse(rawText, cardLookup: { catalog.card(for: $0) })
+    private var totalTokenCount: Int {
+        parsed.entries.filter { $0.section == .tokenEX }.reduce(0) { $0 + $1.quantity }
     }
 
     var body: some View {
@@ -27,10 +30,18 @@ struct ImportDeckSheet: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
+                        if !rawText.isEmpty {
+                            Button("Clear") {
+                                rawText = ""
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.red)
+                        }
                         Button {
                             if let clip = UIPasteboard.general.string {
                                 rawText = clip
-                                if deckName.isEmpty, let name = DeckListCodec.parse(clip, cardLookup: { catalog.card(for: $0) }).suggestedName {
+                                reparse()
+                                if deckName.isEmpty, let name = parsed.suggestedName {
                                     deckName = name
                                 }
                             }
@@ -40,18 +51,31 @@ struct ImportDeckSheet: View {
                         }
                     }
 
-                    TextEditor(text: $rawText)
-                        .font(.footnote.monospaced())
-                        .frame(minHeight: 170)
+                    ZStack(alignment: .topLeading) {
+                        if rawText.isEmpty {
+                            Text("4 GD01-001 Gundam\n4 GD01-088 Amuro Ray\n...")
+                                .font(.footnote.monospaced())
+                                .foregroundStyle(.tertiary)
+                                .padding(.top, 8)
+                                .padding(.leading, 4)
+                                .allowsHitTesting(false)
+                        }
+                        TextEditor(text: $rawText)
+                            .font(.footnote.monospaced())
+                            .frame(minHeight: 170)
+                    }
                 } header: {
                     Text("Deck List Text")
                 }
 
                 if !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Section("Parse Preview") {
+                    Section("Import Preview") {
                         LabeledContent("Main Deck Cards", value: "\(parsed.totalMainCount)")
                         if parsed.totalResourceCount > 0 {
                             LabeledContent("Resource Cards", value: "\(parsed.totalResourceCount)")
+                        }
+                        if totalTokenCount > 0 {
+                            LabeledContent("Tokens & EX Cards", value: "\(totalTokenCount)")
                         }
                         LabeledContent("Matched Unique Cards", value: "\(parsed.entries.count)")
 
@@ -60,7 +84,7 @@ struct ImportDeckSheet: View {
                                 Label("\(parsed.unknownLines.count) unrecognized line(s)", systemImage: "exclamationmark.triangle.fill")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.orange)
-                                ForEach(parsed.unknownLines.prefix(6), id: \.self) { line in
+                                ForEach(Array(parsed.unknownLines.prefix(6).enumerated()), id: \.offset) { _, line in
                                     Text(line)
                                         .font(.caption2.monospaced())
                                         .foregroundStyle(.secondary)
@@ -81,10 +105,20 @@ struct ImportDeckSheet: View {
                         performImport()
                     }
                     .fontWeight(.semibold)
-                    .disabled(parsed.entries.isEmpty)
+                    .disabled(parsed.entries.isEmpty || !catalog.isLoaded)
                 }
             }
+            .onChange(of: rawText) { reparse() }
+            .onChange(of: catalog.isLoaded) { reparse() }
         }
+    }
+
+    private func reparse() {
+        guard catalog.isLoaded else {
+            parsed = DeckImportResult(entries: [], unknownLines: [], suggestedName: nil)
+            return
+        }
+        parsed = DeckListCodec.parse(rawText, cardLookup: { catalog.card(for: $0) })
     }
 
     private func performImport() {
@@ -104,5 +138,6 @@ struct ImportDeckSheet: View {
         }
         _ = deck.saveSnapshot(label: "Initial Import", changeNote: "Imported from text list", in: modelContext)
         dismiss()
+        onImported?(deck)
     }
 }

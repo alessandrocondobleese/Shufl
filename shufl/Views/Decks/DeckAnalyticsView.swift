@@ -30,35 +30,41 @@ struct DeckAnalyticsView: View {
     @State private var tempoGoingFirst = true
     @State private var tempoMulliganStrategy: MulliganStrategy = .standardEarlyPlay
 
-    @State private var activeSimulation: MonteCarloReport?
+    @State private var simFirst: MonteCarloReport?
+    @State private var simSecond: MonteCarloReport?
     @State private var isSimulating = false
 
     @State private var tacticalBriefing: TacticalDeckBriefing?
     @State private var isGeneratingBriefing = false
+    @State private var briefingTask: Task<Void, Never>?
+    @State private var activeBriefingRunID: UUID = UUID()
 
-    private var resolved: [ResolvedDeckEntry] {
-        deck.resolvedEntries(using: catalog)
-    }
+    @State private var cachedResolved: [ResolvedDeckEntry] = []
+    @State private var cachedReport: DeckAnalyticsReport?
+    @State private var cachedSynergy: AdvancedSynergyReport?
 
-    private var report: DeckAnalyticsReport {
-        DeckAnalytics.analyze(entries: resolved)
-    }
-
-    private var synergyReport: AdvancedSynergyReport {
-        SynergyAnalytics.analyze(entries: resolved, baseline: catalog.formatCombatBaseline)
+    private var activeSimulation: MonteCarloReport? {
+        tempoGoingFirst ? simFirst : simSecond
     }
 
     private var simulationKey: String {
-        "\(deck.id.uuidString)|\(deck.updatedAt.timeIntervalSince1970)|\(tempoGoingFirst)|\(tempoMulliganStrategy.rawValue)"
+        "\(deck.id.uuidString)|\(deck.updatedAt.timeIntervalSince1970)|\(tempoMulliganStrategy.rawValue)|\(catalog.isLoaded)"
     }
 
     var body: some View {
+        let resolved = cachedReport != nil ? cachedResolved : deck.resolvedEntries(using: catalog)
+        let report = cachedReport ?? DeckAnalytics.analyze(entries: resolved)
+        let synergyReport = cachedSynergy ?? SynergyAnalytics.analyze(entries: resolved, baseline: catalog.formatCombatBaseline)
+
         VStack(spacing: 0) {
             sectionTabBar
             Divider()
 
             ScrollView {
-                if report.mainDeckCount == 0 && activeSection != .compare {
+                if !catalog.isLoaded {
+                    ProgressView("Loading card catalog...")
+                        .padding(.top, 48)
+                } else if report.mainDeckCount == 0 && activeSection != .compare {
                     ContentUnavailableView(
                         "No Main Deck Cards",
                         systemImage: "chart.bar.xaxis",
@@ -74,16 +80,18 @@ struct DeckAnalyticsView: View {
                                 report: report,
                                 briefing: tacticalBriefing,
                                 isGeneratingBriefing: isGeneratingBriefing,
-                                onGenerateBriefing: { triggerBriefingGeneration() }
+                                onGenerateBriefing: { triggerBriefingGeneration(resolved: resolved, report: report, synergy: synergyReport) }
                             )
                         case .tempo:
                             AnalyticsTempoTab(
+                                deck: deck,
                                 resolvedEntries: resolved,
                                 goingFirst: $tempoGoingFirst,
                                 mulliganStrategy: $tempoMulliganStrategy,
                                 simulation: activeSimulation,
-                                isSimulating: isSimulating,
-                                onRunSimulation: { triggerSimulation() }
+                                simFirst: simFirst,
+                                simSecond: simSecond,
+                                isSimulating: isSimulating
                             )
                         case .synergies:
                             AnalyticsSynergiesTab(
@@ -100,19 +108,46 @@ struct DeckAnalyticsView: View {
                         }
                     }
                     .padding()
+                    .frame(maxWidth: 880)
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
-        .task(id: simulationKey) {
-            guard report.mainDeckCount > 0 else {
-                activeSimulation = nil
-                return
-            }
-            await runSimulationAsync()
+        .onAppear {
+            refreshCachedAnalytics()
         }
         .onChange(of: deck.updatedAt) {
+            briefingTask?.cancel()
+            briefingTask = nil
+            isGeneratingBriefing = false
             tacticalBriefing = nil
+            refreshCachedAnalytics()
         }
+        .onChange(of: catalog.isLoaded) {
+            refreshCachedAnalytics()
+        }
+        .onDisappear {
+            briefingTask?.cancel()
+            briefingTask = nil
+        }
+        .task(id: simulationKey) {
+            refreshCachedAnalytics()
+            let currentResolved = cachedResolved
+            guard currentResolved.contains(where: { $0.section == .main && $0.quantity > 0 }) else {
+                simFirst = nil
+                simSecond = nil
+                isSimulating = false
+                return
+            }
+            await runSimulationsAsync(entries: currentResolved)
+        }
+    }
+
+    private func refreshCachedAnalytics() {
+        let resolved = deck.resolvedEntries(using: catalog)
+        cachedResolved = resolved
+        cachedReport = DeckAnalytics.analyze(entries: resolved)
+        cachedSynergy = SynergyAnalytics.analyze(entries: resolved, baseline: catalog.formatCombatBaseline)
     }
 
     private var sectionTabBar: some View {
@@ -134,6 +169,7 @@ struct DeckAnalyticsView: View {
                             )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 14)
@@ -142,59 +178,83 @@ struct DeckAnalyticsView: View {
         .background(.bar)
     }
 
-    private func triggerSimulation() {
-        Task { await runSimulationAsync() }
-    }
-
-    private func runSimulationAsync() async {
+    private func runSimulationsAsync(entries: [ResolvedDeckEntry]) async {
         isSimulating = true
-        let entriesCopy = resolved
-        let first = tempoGoingFirst
+        defer { isSimulating = false }
         let strat = tempoMulliganStrategy
-        let result = await MetalMonteCarloEngine.shared.simulate(
-            entries: entriesCopy,
-            goingFirst: first,
+        async let firstTask = MetalMonteCarloEngine.shared.simulate(
+            entries: entries,
+            goingFirst: true,
             mulliganStrategy: strat
         )
+        async let secondTask = MetalMonteCarloEngine.shared.simulate(
+            entries: entries,
+            goingFirst: false,
+            mulliganStrategy: strat
+        )
+        let (r1, r2) = await (firstTask, secondTask)
         if !Task.isCancelled {
-            activeSimulation = result
-            isSimulating = false
+            simFirst = r1
+            simSecond = r2
+            // Auto-populate instant deterministic Deck Summary so beginners always see plain-English takeaways!
+            if tacticalBriefing == nil, let currentReport = cachedReport, let currentSynergy = cachedSynergy, currentReport.mainDeckCount > 0 {
+                let matchSnapshots = deck.safeMatches.map(\.analyticsSnapshot)
+                let matchReport = matchSnapshots.isEmpty ? nil : MatchAnalytics.analyze(matches: matchSnapshots)
+                tacticalBriefing = TacticalAnalystService.synthesizeDeterministic(
+                    deckName: deck.name,
+                    analytics: currentReport,
+                    synergy: currentSynergy,
+                    tempoFirst: r1,
+                    tempoSecond: r2,
+                    matches: matchReport
+                )
+            }
         }
     }
 
-    private func triggerBriefingGeneration() {
+    private func triggerBriefingGeneration(
+        resolved: [ResolvedDeckEntry],
+        report: DeckAnalyticsReport,
+        synergy: AdvancedSynergyReport
+    ) {
         guard !isGeneratingBriefing, report.mainDeckCount > 0 else { return }
+        briefingTask?.cancel()
+        let runID = UUID()
+        activeBriefingRunID = runID
         isGeneratingBriefing = true
 
         let deckName = deck.name
-        let entriesCopy = resolved
-        let currentReport = report
-        let currentSynergy = synergyReport
         let matchSnapshots = deck.safeMatches.map(\.analyticsSnapshot)
         let matchReport = matchSnapshots.isEmpty ? nil : MatchAnalytics.analyze(matches: matchSnapshots)
 
-        Task {
-            async let simFirst = MetalMonteCarloEngine.shared.simulate(
-                entries: entriesCopy,
+        briefingTask = Task {
+            defer {
+                if activeBriefingRunID == runID {
+                    isGeneratingBriefing = false
+                }
+            }
+            async let firstTask = MetalMonteCarloEngine.shared.simulate(
+                entries: resolved,
                 goingFirst: true,
                 mulliganStrategy: .standardEarlyPlay
             )
-            async let simSecond = MetalMonteCarloEngine.shared.simulate(
-                entries: entriesCopy,
+            async let secondTask = MetalMonteCarloEngine.shared.simulate(
+                entries: resolved,
                 goingFirst: false,
                 mulliganStrategy: .standardEarlyPlay
             )
-            let (t1, t2) = await (simFirst, simSecond)
+            let (t1, t2) = await (firstTask, secondTask)
+            guard !Task.isCancelled, activeBriefingRunID == runID else { return }
             let generated = await TacticalAnalystService.generateBriefing(
                 deckName: deckName,
-                analytics: currentReport,
-                synergy: currentSynergy,
+                analytics: report,
+                synergy: synergy,
                 tempoFirst: t1,
                 tempoSecond: t2,
                 matches: matchReport
             )
+            guard !Task.isCancelled, activeBriefingRunID == runID else { return }
             tacticalBriefing = generated
-            isGeneratingBriefing = false
         }
     }
 }

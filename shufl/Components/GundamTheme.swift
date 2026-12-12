@@ -13,7 +13,7 @@ extension GundamColor {
 
     var badgeForeground: Color {
         switch self {
-        case .white: .primary
+        case .white: .black
         default: .white
         }
     }

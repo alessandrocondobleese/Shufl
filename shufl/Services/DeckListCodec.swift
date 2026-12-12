@@ -21,6 +21,17 @@ nonisolated struct DeckImportResult: Hashable, Sendable {
 }
 
 nonisolated enum DeckListCodec {
+    private static let qtyFirstRegex = try? NSRegularExpression(
+        pattern: #"^\s*(\d{1,3})\s*[xX×]?\s+([A-Za-z0-9]+-\d+)\b"#
+    )
+    private static let codeFirstRegex = try? NSRegularExpression(
+        pattern: #"^\s*([A-Za-z0-9]+-\d+)(?:\s*[xX×]\s*|\s+)(\d{1,3})\b"#
+    )
+    private static let sectionHeaderRegex = try? NSRegularExpression(
+        pattern: #"^(?:main(?:\s+deck)?|resource(?:\s+deck)?|tokens?(?:\s*(?:/|&)\s*ex)?|ex\s+cards?)(?:\s*\(\d+\))?$"#,
+        options: [.caseInsensitive]
+    )
+
     static func exportText(deckName: String, entries: [ResolvedDeckEntry]) -> String {
         var lines: [String] = []
         lines.append("// \(deckName)")
@@ -57,16 +68,7 @@ nonisolated enum DeckListCodec {
     static func parse(_ rawText: String, cardLookup: (String) -> Card?) -> DeckImportResult {
         var totals: [String: (card: Card, section: DeckSection, qty: Int)] = [:]
         var unknownLines: [String] = []
-        var currentSectionOverride: DeckSection? = nil
         var suggestedName: String? = nil
-
-        // Matches: "4 GD01-001 ...", "4x GD01-001 ...", "GD01-001 x4", "GD01-001 4"
-        let qtyFirstRegex = try? NSRegularExpression(
-            pattern: #"^\s*(\d+)\s*[xX×]?\s+([A-Za-z0-9]+-\d+)"#
-        )
-        let codeFirstRegex = try? NSRegularExpression(
-            pattern: #"^\s*([A-Za-z0-9]+-\d+)\s*[xX×]?\s*(\d+)"#
-        )
 
         let lines = rawText.components(separatedBy: .newlines)
         for rawLine in lines {
@@ -76,15 +78,14 @@ nonisolated enum DeckListCodec {
             // Header / comment line
             if trimmed.hasPrefix("//") || trimmed.hasPrefix("#") {
                 let header = trimmed
-                    .trimmingCharacters(in: CharacterSet(charactersIn: "/# "))
-                let lower = header.lowercased()
-                if lower.contains("resource") {
-                    currentSectionOverride = .resource
-                } else if lower.contains("token") || lower.contains("ex ") {
-                    currentSectionOverride = .tokenEX
-                } else if lower.contains("main") {
-                    currentSectionOverride = .main
-                } else if suggestedName == nil && !header.isEmpty {
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "/#"))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let nsHeader = header as NSString
+                let isSectionHeader = sectionHeaderRegex?.firstMatch(
+                    in: header,
+                    range: NSRange(location: 0, length: nsHeader.length)
+                ) != nil
+                if !isSectionHeader && suggestedName == nil && !header.isEmpty {
                     suggestedName = header
                 }
                 continue
@@ -106,22 +107,21 @@ nonisolated enum DeckListCodec {
                 parsedQty = Int(nsLine.substring(with: match.range(at: 2)))
             }
 
-            guard let code = parsedCode, let qty = parsedQty, qty > 0 else {
+            guard let code = parsedCode, let rawQty = parsedQty, rawQty > 0 else {
                 unknownLines.append(trimmed)
                 continue
             }
+            let qty = min(rawQty, 99)
 
             guard let card = cardLookup(code) else {
                 unknownLines.append(trimmed)
                 continue
             }
 
-            // Use the card's canonical section unless explicitly matching compatible override
             let section = card.section
-            _ = currentSectionOverride
             let key = "\(section.rawValue)|\(card.code)"
             let prev = totals[key]?.qty ?? 0
-            totals[key] = (card, section, prev + qty)
+            totals[key] = (card, section, min(999, prev + qty))
         }
 
         let entries = totals.values

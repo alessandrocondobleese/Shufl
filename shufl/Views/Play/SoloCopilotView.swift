@@ -5,61 +5,67 @@ struct SoloCopilotView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     let onEndMatch: () -> Void
+    var onLeaveLive: (() -> Void)? = nil
 
     enum TrackerFilter: String, CaseIterable, Identifiable {
-        case inDeck = "In Deck"
+        case remaining = "In Deck"
         case all = "All"
-        case pinned = "Pinned"
+        case pinned = "Watched"
+
         var id: String { rawValue }
     }
 
-    @State private var trackerFilter: TrackerFilter = .inDeck
+    @State private var trackerFilter: TrackerFilter = .remaining
     @State private var searchText: String = ""
-    @State private var detailCard: Card?
+    @State private var detailCard: Card? = nil
+    @State private var hapticCounter = 0
+    @State private var pendingDeployBase: Card? = nil
+    @State private var lastMarkedToast: String? = nil
+    @State private var lastMarkedCardCode: String? = nil
+    @State private var toastTask: Task<Void, Never>? = nil
 
     private var filteredTrackedCards: [TrackedCardState] {
-        liveMatch.trackedCards.filter { item in
+        let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return liveMatch.trackedCards.filter { item in
             switch trackerFilter {
-            case .inDeck:
-                if item.remainingCopies == 0 { return false }
-            case .pinned:
-                if !item.isPinned { return false }
+            case .remaining:
+                if item.isDepleted { return false }
             case .all:
                 break
+            case .pinned:
+                if !item.isPinned { return false }
             }
-            let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                return item.card.name.localizedCaseInsensitiveContains(trimmed)
-                    || item.card.code.localizedCaseInsensitiveContains(trimmed)
+            if !needle.isEmpty {
+                let matchesName = item.card.name.lowercased().contains(needle)
+                let matchesCode = item.card.code.lowercased().contains(needle)
+                if !(matchesName || matchesCode) { return false }
             }
             return true
         }
     }
 
+    private var groupedTrackedCards: [(type: CardType, items: [TrackedCardState])] {
+        let grouped = Dictionary(grouping: filteredTrackedCards) { $0.card.primaryType }
+        return CardType.mainDeckTypes.compactMap { type in
+            guard let items = grouped[type], !items.isEmpty else { return nil }
+            return (type, items)
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            topMatchBar
-            Divider()
+            topControlBar
 
             if horizontalSizeClass == .regular {
-                // iPhone Duo unfolded / iPad side-by-side live workspace
                 HStack(spacing: 0) {
-                    ScrollView {
-                        VStack(spacing: 14) {
-                            opponentStrip
-                            yourBoardCard
-                        }
-                        .padding()
-                    }
-                    .frame(minWidth: 320, maxWidth: 420)
-
+                    boardControlsPane
+                        .frame(maxWidth: 420)
                     Divider()
-
                     liveDeckTrackerPane
                 }
             } else {
                 ScrollView {
-                    VStack(spacing: 14) {
+                    VStack(spacing: 16) {
                         opponentStrip
                         yourBoardCard
                         liveDeckTrackerSection
@@ -68,129 +74,300 @@ struct SoloCopilotView: View {
                 }
             }
         }
+        .overlay(alignment: .bottom) {
+            if let toast = lastMarkedToast {
+                HStack(spacing: 10) {
+                    Text(toast)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                    Button("Undo") {
+                        if let code = lastMarkedCardCode {
+                            liveMatch.restoreCopy(cardCode: code)
+                        } else {
+                            liveMatch.undoLastAction()
+                        }
+                        toastTask?.cancel()
+                        withAnimation {
+                            lastMarkedToast = nil
+                            lastMarkedCardCode = nil
+                        }
+                        hapticCounter += 1
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.accentColor)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .glassEffect(.regular, in: Capsule())
+                .padding(.bottom, 12)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
         .navigationBarHidden(true)
+        .sensoryFeedback(.impact(weight: .light), trigger: hapticCounter)
         .sheet(item: $detailCard) { card in
             CardDetailSheet(card: card)
+        }
+        .confirmationDialog(
+            "Deploy \(pendingDeployBase?.name ?? "Base")?",
+            isPresented: Binding(
+                get: { pendingDeployBase != nil },
+                set: { if !$0 { pendingDeployBase = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let base = pendingDeployBase {
+                Button("Deploy & Take 1 Shield to Hand") {
+                    liveMatch.deployBase(forYou: true, name: base.name, hp: max(base.hp, 1), takeShieldToHand: true)
+                    pendingDeployBase = nil
+                    hapticCounter += 1
+                }
+                Button("Deploy Only (Keep Shields)") {
+                    liveMatch.deployBase(forYou: true, name: base.name, hp: max(base.hp, 1), takeShieldToHand: false)
+                    pendingDeployBase = nil
+                    hapticCounter += 1
+                }
+            }
+            Button("Cancel", role: .cancel) { pendingDeployBase = nil }
+        } message: {
+            Text("Main Deck Bases normally add 1 of your Shields to your hand on [Deploy].")
+        }
+    }
+
+    private var boardControlsPane: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                opponentStrip
+                yourBoardCard
+            }
+            .padding()
         }
     }
 
     // MARK: - Top Bar
 
-    private var topMatchBar: some View {
-        HStack(spacing: 10) {
-            Text("Turn \(liveMatch.turnNumber)")
-                .font(.subheadline.weight(.bold).monospacedDigit())
-                .padding(.horizontal, 10)
+    private var topControlBar: some View {
+        HStack(spacing: 8) {
+            if let onLeaveLive {
+                Button {
+                    onLeaveLive()
+                } label: {
+                    Image(systemName: "chevron.left.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Switch to Decks tab while keeping match live")
+            }
+
+            Text(liveMatch.activeTurnLabel)
+                .font(.caption.weight(.bold).monospacedDigit())
+                .contentTransition(.numericText())
+                .padding(.horizontal, 9)
                 .padding(.vertical, 5)
-                .background(Color.accentColor.opacity(0.15), in: Capsule())
-                .foregroundStyle(Color.accentColor)
+                .background((liveMatch.isYourTurn ? Color.blue : Color.red).opacity(0.16), in: Capsule())
+                .foregroundStyle(liveMatch.isYourTurn ? Color.blue : Color.red)
 
             Button {
                 liveMatch.toggleTimer()
+                hapticCounter += 1
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: liveMatch.isTimerRunning ? "pause.fill" : "play.fill")
                         .font(.caption2)
                     Text(liveMatch.formattedTimer)
-                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .contentTransition(.numericText())
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 9)
                 .padding(.vertical, 5)
                 .foregroundStyle(timerTint)
-                .background(timerTint.opacity(0.14), in: Capsule())
+                .background(timerTint.opacity(0.13), in: Capsule())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(liveMatch.isTimerRunning ? "Pause round timer" : "Resume round timer")
 
-            Spacer()
+            if liveMatch.isTimerEnabled {
+                Menu {
+                    Button("+1 min") { liveMatch.adjustTimer(deltaSeconds: 60) }
+                    Button("+5 min") { liveMatch.adjustTimer(deltaSeconds: 300) }
+                    Button("-1 min") { liveMatch.adjustTimer(deltaSeconds: -60) }
+                } label: {
+                    Image(systemName: "clock.badge.questionmark")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 30, height: 30)
+                }
+                .accessibilityLabel("Adjust round timer")
+            }
+
+            Spacer(minLength: 4)
 
             Button {
                 liveMatch.undoLastAction()
+                hapticCounter += 1
             } label: {
                 Image(systemName: "arrow.uturn.backward.circle.fill")
                     .font(.title3)
+                    .frame(width: 34, height: 34)
             }
             .buttonStyle(.plain)
             .foregroundStyle(liveMatch.canUndo ? Color.primary : Color.secondary.opacity(0.3))
             .disabled(!liveMatch.canUndo)
+            .accessibilityLabel("Undo last action")
 
-            Button("End") {
+            Button("Finish") {
                 onEndMatch()
             }
-            .font(.subheadline.weight(.bold))
+            .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 12)
-            .padding(.vertical, 5)
+            .padding(.vertical, 6)
             .foregroundStyle(.white)
             .background(Color.red, in: Capsule())
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .background(.bar)
     }
 
     private var timerTint: Color {
         if liveMatch.isOvertime { return .red }
         if liveMatch.isLowTime { return .orange }
-        return liveMatch.isTimerRunning ? .primary : .secondary
+        return .primary
     }
 
-    // MARK: - Opponent Compact Strip
+    // MARK: - Opponent Summary Strip
 
     private var opponentStrip: some View {
         let opp = liveMatch.opponentBoard
-        return VStack(alignment: .leading, spacing: 8) {
+        let oppTitle = liveMatch.opponentArchetype.isEmpty ? "Opponent" : liveMatch.opponentArchetype
+
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 HStack(spacing: 6) {
-                    Text("Opponent")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
-                    if !liveMatch.opponentColors.isEmpty {
-                        ColorPipStack(colors: liveMatch.opponentColors, pipSize: 9)
+                    ForEach(liveMatch.opponentColors) { color in
+                        ColorPip(color: color, size: 10)
                     }
-                    if !liveMatch.opponentArchetype.isEmpty {
-                        Text(liveMatch.opponentArchetype)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                    Text(oppTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    if !liveMatch.isYourTurn {
+                        Text("TURN")
+                            .font(.caption2.weight(.heavy))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.red.opacity(0.18), in: Capsule())
+                            .foregroundStyle(.red)
                     }
                 }
                 Spacer()
-                Text("Lv.\(opp.effectiveLevel)")
+                Text("Lv. \(opp.effectiveLevel) · Active \(opp.activeResources)")
                     .font(.caption.weight(.bold).monospacedDigit())
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(.secondary.opacity(0.14), in: Capsule())
+                    .contentTransition(.numericText())
+                    .foregroundStyle(.secondary)
             }
 
             HStack(spacing: 8) {
                 compactCounterBox(
                     title: "Shields",
                     value: "\(opp.shields)",
-                    tint: .blue,
-                    onMinus: { liveMatch.adjustShields(forYou: false, delta: -1) },
-                    onPlus: { liveMatch.adjustShields(forYou: false, delta: 1) }
+                    tint: .red,
+                    minusLabel: "Decrease opponent shields",
+                    plusLabel: "Increase opponent shields",
+                    onMinus: { liveMatch.adjustShields(forYou: false, delta: -1); hapticCounter += 1 },
+                    onPlus: { liveMatch.adjustShields(forYou: false, delta: 1); hapticCounter += 1 }
                 )
 
-                compactCounterBox(
-                    title: opp.baseName ?? "No Base",
-                    value: opp.hasActiveBase ? "\(opp.baseHP) HP" : "—",
-                    tint: .teal,
-                    onMinus: { liveMatch.adjustBaseHP(forYou: false, delta: -1) },
-                    onPlus: {
-                        if opp.hasActiveBase {
-                            liveMatch.adjustBaseHP(forYou: false, delta: 1)
-                        } else {
-                            liveMatch.deployBase(forYou: false, name: PlayerBoardState.exBaseName, hp: PlayerBoardState.exBaseHP)
+                // Opponent Base with full preset menu
+                VStack(spacing: 4) {
+                    Menu {
+                        Button("EX Base (3 HP)") {
+                            liveMatch.deployBase(forYou: false, name: PlayerBoardState.exBaseName, hp: 3)
+                            hapticCounter += 1
                         }
+                        ForEach([2, 4, 5, 6, 7], id: \.self) { hp in
+                            Button("Base (\(hp) HP)") {
+                                liveMatch.deployBase(forYou: false, name: "Base", hp: hp)
+                                hapticCounter += 1
+                            }
+                        }
+                        Divider()
+                        Button("No Base (Broken)", role: .destructive) {
+                            liveMatch.breakBase(forYou: false)
+                            hapticCounter += 1
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text(opp.baseName ?? "No Base")
+                                .font(.caption2.weight(.medium))
+                                .lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption2)
+                        }
+                        .foregroundStyle(.teal)
                     }
+
+                    HStack(spacing: 6) {
+                        Button {
+                            liveMatch.adjustBaseHP(forYou: false, delta: -1)
+                            hapticCounter += 1
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.body)
+                                .frame(width: 28, height: 28)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Decrease opponent Base HP")
+
+                        Text(opp.hasActiveBase ? "\(opp.baseHP)" : "0")
+                            .font(.subheadline.weight(.bold).monospacedDigit())
+                            .contentTransition(.numericText())
+                            .foregroundStyle(.teal)
+                            .frame(minWidth: 18)
+
+                        Button {
+                            if opp.hasActiveBase {
+                                liveMatch.adjustBaseHP(forYou: false, delta: 1)
+                            } else {
+                                liveMatch.deployBase(forYou: false, name: PlayerBoardState.exBaseName, hp: 3)
+                            }
+                            hapticCounter += 1
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.body)
+                                .frame(width: 28, height: 28)
+                                .foregroundStyle(.teal)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Increase opponent Base HP")
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 4)
+                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                compactCounterBox(
+                    title: "Res",
+                    value: "\(opp.resources)",
+                    tint: .green,
+                    minusLabel: "Decrease opponent resources",
+                    plusLabel: "Increase opponent resources",
+                    onMinus: { liveMatch.adjustResources(forYou: false, delta: -1); hapticCounter += 1 },
+                    onPlus: { liveMatch.adjustResources(forYou: false, delta: 1); hapticCounter += 1 }
                 )
 
                 compactCounterBox(
-                    title: opp.hasEXResource ? "Res (+EX)" : "Res",
-                    value: "\(opp.resources)",
-                    tint: opp.hasEXResource ? .orange : .green,
-                    onMinus: { liveMatch.adjustResources(forYou: false, delta: -1) },
-                    onPlus: { liveMatch.adjustResources(forYou: false, delta: 1) }
+                    title: "EX",
+                    value: "\(opp.exResources)",
+                    tint: .orange,
+                    minusLabel: "Decrease opponent EX resources",
+                    plusLabel: "Increase opponent EX resources",
+                    onMinus: { liveMatch.adjustEXResources(forYou: false, delta: -1); hapticCounter += 1 },
+                    onPlus: { liveMatch.adjustEXResources(forYou: false, delta: 1); hapticCounter += 1 }
                 )
             }
         }
@@ -202,6 +379,8 @@ struct SoloCopilotView: View {
         title: String,
         value: String,
         tint: Color,
+        minusLabel: String,
+        plusLabel: String,
         onMinus: @escaping () -> Void,
         onPlus: @escaping () -> Void
     ) -> some View {
@@ -210,32 +389,37 @@ struct SoloCopilotView: View {
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 Button(action: onMinus) {
                     Image(systemName: "minus.circle.fill")
-                        .font(.subheadline)
+                        .font(.body)
+                        .frame(width: 28, height: 28)
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(minusLabel)
 
                 Text(value)
                     .font(.subheadline.weight(.bold).monospacedDigit())
+                    .contentTransition(.numericText())
                     .foregroundStyle(tint)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
 
                 Button(action: onPlus) {
                     Image(systemName: "plus.circle.fill")
-                        .font(.subheadline)
+                        .font(.body)
+                        .frame(width: 28, height: 28)
                         .foregroundStyle(tint)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(plusLabel)
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
         .padding(.horizontal, 4)
-        .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     // MARK: - Your Board Card
@@ -249,13 +433,14 @@ struct SoloCopilotView: View {
                     Text(liveMatch.selectedDeckName.isEmpty ? "Your Board" : liveMatch.selectedDeckName)
                         .font(.headline)
                         .lineLimit(1)
-                    Text(liveMatch.goingFirst ? "Going 1st" : "Going 2nd")
+                    Text(liveMatch.goingFirst ? "Going 1st" : "Going 2nd (EX)")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text("Lv. \(board.effectiveLevel)")
                     .font(.headline.monospacedDigit())
+                    .contentTransition(.numericText())
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .foregroundStyle(.white)
@@ -270,7 +455,7 @@ struct SoloCopilotView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     if board.shields > 0 && liveMatch.unseenCardCount > 0 {
-                        Text("Burst left: \(liveMatch.remainingShieldBurstChance.percentFormatted)")
+                        Text("Burst: \(liveMatch.remainingShieldBurstChance.percentFormatted) (~\(String(format: "%.1f", liveMatch.expectedShieldBurstsRemaining)))")
                             .font(.caption2.weight(.bold).monospacedDigit())
                             .foregroundStyle(.pink)
                     }
@@ -285,10 +470,11 @@ struct SoloCopilotView: View {
                             } else {
                                 liveMatch.setShields(forYou: true, count: idx)
                             }
+                            hapticCounter += 1
                         } label: {
                             Image(systemName: isIntact ? "shield.fill" : "shield")
                                 .font(.title3)
-                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .frame(maxWidth: .infinity, minHeight: 40)
                                 .foregroundStyle(isIntact ? Color.blue : Color.secondary.opacity(0.35))
                                 .background(
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -296,152 +482,186 @@ struct SoloCopilotView: View {
                                 )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Your Shield \(idx)")
+                        .accessibilityValue(isIntact ? "Intact" : "Broken")
                     }
                 }
             }
 
-            // Base HP & Deploy Base Menu
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Base")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Menu {
-                        Button("EX Base (3 HP)") {
-                            liveMatch.deployBase(forYou: true, name: PlayerBoardState.exBaseName, hp: PlayerBoardState.exBaseHP)
-                        }
-                        if !liveMatch.deckBases.isEmpty {
-                            Divider()
-                            ForEach(liveMatch.deckBases) { base in
-                                Button("\(base.name) (\(base.hp) HP)") {
-                                    liveMatch.deployBase(forYou: true, name: base.name, hp: max(base.hp, 1))
+            // Base HP & Deploy Base Menu + Quick Damage Chips
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Base")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Menu {
+                            Button("EX Base (3 HP)") {
+                                liveMatch.deployBase(forYou: true, name: PlayerBoardState.exBaseName, hp: PlayerBoardState.exBaseHP)
+                                hapticCounter += 1
+                            }
+                            if !liveMatch.deckBases.isEmpty {
+                                Divider()
+                                ForEach(liveMatch.deckBases) { base in
+                                    Button("\(base.name) (\(base.hp) HP)") {
+                                        if liveMatch.yourBoard.shields > 0 {
+                                            pendingDeployBase = base
+                                        } else {
+                                            liveMatch.deployBase(forYou: true, name: base.name, hp: max(base.hp, 1))
+                                            hapticCounter += 1
+                                        }
+                                    }
                                 }
                             }
+                            Divider()
+                            Button("No Base (Broken)", role: .destructive) {
+                                liveMatch.breakBase(forYou: true)
+                                hapticCounter += 1
+                            }
+                        } label: {
+                            CompactMenuButtonLabel(
+                                title: board.baseName ?? "No Base",
+                                tint: board.hasActiveBase ? .teal : .secondary
+                            )
                         }
-                        Divider()
-                        Button("No Base (Broken)", role: .destructive) {
-                            liveMatch.breakBase(forYou: true)
+                    }
+
+                    Spacer()
+
+                    HStack(spacing: 8) {
+                        Button {
+                            liveMatch.adjustBaseHP(forYou: true, delta: -1)
+                            hapticCounter += 1
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.title2)
+                                .frame(width: 36, height: 36)
                         }
-                    } label: {
-                        CompactMenuButtonLabel(
-                            title: board.baseName ?? "No Base",
-                            tint: board.hasActiveBase ? .teal : .secondary
-                        )
+                        .buttonStyle(.plain)
+                        .foregroundStyle(board.baseHP > 0 ? Color.red : Color.secondary.opacity(0.25))
+                        .disabled(board.baseHP == 0)
+                        .accessibilityLabel("Decrease your Base HP by 1")
+
+                        Text(board.hasActiveBase ? "\(board.baseHP) HP" : "0 HP")
+                            .font(.headline.monospacedDigit())
+                            .contentTransition(.numericText())
+                            .frame(minWidth: 46)
+
+                        Button {
+                            if board.hasActiveBase {
+                                liveMatch.adjustBaseHP(forYou: true, delta: 1)
+                            } else {
+                                liveMatch.deployBase(forYou: true, name: PlayerBoardState.exBaseName, hp: PlayerBoardState.exBaseHP)
+                            }
+                            hapticCounter += 1
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.title2)
+                                .frame(width: 36, height: 36)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.teal)
+                        .accessibilityLabel("Increase your Base HP by 1")
                     }
                 }
 
-                Spacer()
-
-                HStack(spacing: 12) {
-                    Button {
-                        liveMatch.adjustBaseHP(forYou: true, delta: -1)
-                    } label: {
-                        Image(systemName: "minus.circle.fill")
-                            .font(.title2)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(board.baseHP > 0 ? Color.red : Color.secondary.opacity(0.25))
-                    .disabled(board.baseHP == 0)
-
-                    Text(board.hasActiveBase ? "\(board.baseHP) HP" : "0 HP")
-                        .font(.headline.monospacedDigit())
-                        .frame(minWidth: 46)
-
-                    Button {
-                        if board.hasActiveBase {
-                            liveMatch.adjustBaseHP(forYou: true, delta: 1)
-                        } else {
-                            liveMatch.deployBase(forYou: true, name: PlayerBoardState.exBaseName, hp: PlayerBoardState.exBaseHP)
+                if board.hasActiveBase {
+                    HStack(spacing: 6) {
+                        Text("Quick damage:")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        ForEach([-1, -2, -3], id: \.self) { dmg in
+                            Button("\(dmg)") {
+                                liveMatch.adjustBaseHP(forYou: true, delta: dmg)
+                                hapticCounter += 1
+                            }
+                            .font(.caption2.weight(.bold).monospacedDigit())
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .foregroundStyle(.red)
+                            .background(Color.red.opacity(0.12), in: Capsule())
+                            .buttonStyle(.plain)
                         }
-                    } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.title2)
+                        Button("Break") {
+                            liveMatch.breakBase(forYou: true)
+                            hapticCounter += 1
+                        }
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .foregroundStyle(.secondary)
+                        .background(Color.secondary.opacity(0.14), in: Capsule())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.teal)
                 }
             }
 
             Divider()
 
-            // Resources + EX Resource + Next Turn
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Resources")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 10) {
-                        Button {
-                            liveMatch.adjustResources(forYou: true, delta: -1)
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .font(.title2)
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(board.resources == 0)
-
-                        Text("\(board.resources)")
-                            .font(.title2.weight(.bold).monospacedDigit())
-                            .frame(minWidth: 28)
-
-                        Button {
-                            liveMatch.adjustResources(forYou: true, delta: 1)
-                        } label: {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.title2)
-                                .foregroundStyle(.green)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(board.resources >= PlayerBoardState.maxResources)
-                    }
-                }
-
-                Spacer()
-
+            // Resources (Total / Active / EX 0-5) + Full-Width End Turn Button
+            VStack(spacing: 10) {
                 HStack(spacing: 8) {
-                    Button {
-                        liveMatch.toggleEXResource(forYou: true)
-                    } label: {
-                        VStack(spacing: 2) {
-                            Image(systemName: board.hasEXResource ? "sparkles" : "sparkles.slash")
-                                .font(.subheadline.weight(.bold))
-                            Text(board.hasEXResource ? "EX Ready" : "EX Used")
-                                .font(.caption2.weight(.bold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                        }
-                        .frame(width: 82, height: 48)
-                        .foregroundStyle(board.hasEXResource ? Color.white : Color.secondary)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(board.hasEXResource ? Color.orange : Color.secondary.opacity(0.14))
-                        )
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        liveMatch.nextTurn()
-                    } label: {
-                        VStack(spacing: 2) {
-                            Image(systemName: "forward.fill")
-                                .font(.subheadline.weight(.bold))
-                            Text("Next Turn")
-                                .font(.caption2.weight(.bold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                        }
-                        .frame(width: 82, height: 48)
-                        .foregroundStyle(.white)
-                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
+                    compactCounterBox(
+                        title: "Total Res",
+                        value: "\(board.resources)",
+                        tint: .green,
+                        minusLabel: "Decrease total resources",
+                        plusLabel: "Increase total resources",
+                        onMinus: { liveMatch.adjustResources(forYou: true, delta: -1); hapticCounter += 1 },
+                        onPlus: { liveMatch.adjustResources(forYou: true, delta: 1); hapticCounter += 1 }
+                    )
+                    compactCounterBox(
+                        title: "Active",
+                        value: "\(board.activeResources)/\(board.resources)",
+                        tint: .blue,
+                        minusLabel: "Rest 1 resource",
+                        plusLabel: "Set 1 resource active",
+                        onMinus: { liveMatch.adjustActiveResources(forYou: true, delta: -1); hapticCounter += 1 },
+                        onPlus: { liveMatch.adjustActiveResources(forYou: true, delta: 1); hapticCounter += 1 }
+                    )
+                    compactCounterBox(
+                        title: "EX (0–5)",
+                        value: "\(board.exResources)",
+                        tint: .orange,
+                        minusLabel: "Spend 1 EX Resource",
+                        plusLabel: "Add 1 EX Resource",
+                        onMinus: { liveMatch.adjustEXResources(forYou: true, delta: -1); hapticCounter += 1 },
+                        onPlus: { liveMatch.adjustEXResources(forYou: true, delta: 1); hapticCounter += 1 }
+                    )
                 }
+
+                Button {
+                    liveMatch.endTurn()
+                    hapticCounter += 1
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "forward.fill")
+                        Text("End Turn")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                    .font(.subheadline.weight(.bold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .foregroundStyle(.white)
+                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
 
-            Toggle("Took Mulligan", isOn: Bindable(liveMatch).didMulligan)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+            HStack {
+                Toggle("Took Mulligan", isOn: Bindable(liveMatch).didMulligan)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                if liveMatch.totalSeenCount > 0 {
+                    Button("Mulligan Reset") {
+                        liveMatch.resetSeenForMulligan()
+                        hapticCounter += 1
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                }
+            }
         }
         .padding(14)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -458,13 +678,35 @@ struct SoloCopilotView: View {
 
     private var liveDeckTrackerSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            HStack(spacing: 6) {
                 Label("Live Deck Tracker", systemImage: "rectangle.stack.fill")
                     .font(.headline)
+                InfoPopoverButton(
+                    title: "Deck vs. Shields",
+                    message: "At the start of a game, 6 face-down cards are placed as Shields and 44 remain in your draw deck (50 unseen total). Next-draw percentages divide remaining copies by your unseen cards."
+                )
                 Spacer()
-                Text("\(liveMatch.unseenCardCount) unseen / \(liveMatch.totalMainCount)")
-                    .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text("\(liveMatch.libraryCardCount) in deck")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .contentTransition(.numericText())
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(
+                            (liveMatch.libraryCardCount <= 5 ? Color.red : Color.blue).opacity(0.14),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(liveMatch.libraryCardCount <= 5 ? Color.red : Color.blue)
+                    Text("· \(liveMatch.yourBoard.shields) shields")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if liveMatch.isTrackerDesynced {
+                Label("Marked more seen cards than remaining Shields allow — tap Undo or restore a copy.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.orange)
             }
 
             // Pinned Outs Strip
@@ -472,33 +714,40 @@ struct SoloCopilotView: View {
                 pinnedOutsStrip
             }
 
+            // Live Link Outs Strip (when a Link Unit has been seen and matching Pilots remain)
+            if !liveMatch.liveLinkOutHints.isEmpty {
+                liveLinkOutsStrip
+            }
+
             // Live Category Odds Strip
             if !liveMatch.categoryOdds.isEmpty {
                 categoryOddsStrip
             }
 
-            // Search + Filter Bar
-            HStack(spacing: 8) {
+            // Search + Filter Bar (Stacked cleanly for compact iPhone / Dynamic Type)
+            VStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     TextField("Find card to mark seen...", text: $searchText)
-                        .font(.caption)
+                        .font(.subheadline)
                         .textFieldStyle(.plain)
                         .autocorrectionDisabled()
                     if !searchText.isEmpty {
                         Button { searchText = "" } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.caption)
+                                .font(.body)
                                 .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 28)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Clear search text")
                     }
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 Picker("Filter", selection: $trackerFilter) {
                     ForEach(TrackerFilter.allCases) { f in
@@ -506,17 +755,23 @@ struct SoloCopilotView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 175)
             }
 
-            Text("Tap any card to mark 1 copy drawn or seen. Tap ⭐ to pin an out.")
+            Text("Optional: tap cards as you draw them to see live draw odds. Tap ⭐ to watch a card.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
 
-            // 1-Tap Card List
-            LazyVStack(spacing: 6) {
-                ForEach(filteredTrackedCards) { item in
-                    trackedCardRow(item: item)
+            // 1-Tap Grouped Card List
+            LazyVStack(alignment: .leading, spacing: 10) {
+                ForEach(groupedTrackedCards, id: \.type) { group in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("\(group.type.displayName)s (\(group.items.reduce(0) { $0 + $1.remainingCopies }))")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.secondary)
+                        ForEach(group.items) { item in
+                            trackedCardRow(item: item)
+                        }
+                    }
                 }
             }
         }
@@ -526,9 +781,17 @@ struct SoloCopilotView: View {
 
     private var pinnedOutsStrip: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Pinned Outs")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.orange)
+            HStack {
+                Text("Watched Cards")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.orange)
+                Spacer()
+                if liveMatch.pinnedCards.count > 1 && liveMatch.libraryCardCount > 0 {
+                    Text("Any watched: \(liveMatch.anyPinnedNextDrawProbability.precisePercentFormatted)")
+                        .font(.caption2.weight(.bold).monospacedDigit())
+                        .foregroundStyle(.orange)
+                }
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(liveMatch.pinnedCards) { item in
@@ -543,7 +806,7 @@ struct SoloCopilotView: View {
         let odds = liveMatch.nextDrawProbability(for: item)
         let oddsText = "\(item.remainingCopies)/\(item.totalCopies) left · \(odds.precisePercentFormatted)"
         return Button {
-            liveMatch.markSeen(cardCode: item.card.code)
+            markCardSeenWithToast(item)
         } label: {
             HStack(spacing: 8) {
                 CardArtworkView(imageName: item.variant.imageName, size: .thumbnail, cornerRadius: 5)
@@ -562,6 +825,44 @@ struct SoloCopilotView: View {
             .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
+        .disabled(item.isDepleted)
+    }
+
+    private var liveLinkOutsStrip: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Link Pilots Left", systemImage: "link")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.blue)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(liveMatch.liveLinkOutHints.prefix(6)) { hint in
+                        Button {
+                            liveMatch.togglePin(cardCode: hint.pilot.card.code)
+                            hapticCounter += 1
+                        } label: {
+                            HStack(spacing: 6) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(hint.pilot.card.name)
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Text("\(hint.pilot.remainingCopies) left · \(hint.nextDrawProbability.precisePercentFormatted)")
+                                        .font(.caption2.weight(.bold).monospacedDigit())
+                                        .foregroundStyle(.blue)
+                                }
+                                Image(systemName: hint.pilot.isPinned ? "star.fill" : "star")
+                                    .font(.caption2)
+                                    .foregroundStyle(hint.pilot.isPinned ? Color.orange : Color.secondary)
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background(Color.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
     }
 
     private var categoryOddsStrip: some View {
@@ -575,7 +876,7 @@ struct SoloCopilotView: View {
                         Text(cat.nextDrawProbability.percentFormatted)
                             .font(.caption.weight(.bold).monospacedDigit())
                         Text("\(cat.remainingCopies) left")
-                            .font(.system(size: 9).monospacedDigit())
+                            .font(.caption2.monospacedDigit())
                             .foregroundStyle(.tertiary)
                     }
                     .padding(.horizontal, 10)
@@ -588,7 +889,7 @@ struct SoloCopilotView: View {
 
     private func trackedCardRow(item: TrackedCardState) -> some View {
         let odds = liveMatch.nextDrawProbability(for: item)
-        return HStack(spacing: 10) {
+        return HStack(spacing: 8) {
             Button {
                 detailCard = item.card
             } label: {
@@ -597,9 +898,10 @@ struct SoloCopilotView: View {
                     .opacity(item.isDepleted ? 0.35 : 1)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Inspect \(item.card.name)")
 
             Button {
-                liveMatch.markSeen(cardCode: item.card.code)
+                markCardSeenWithToast(item)
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.card.name)
@@ -610,13 +912,17 @@ struct SoloCopilotView: View {
                     HStack(spacing: 6) {
                         Text("Lv.\(item.card.level) · C\(item.card.cost)")
                             .foregroundStyle(.secondary)
+                        if let stat = item.card.compactStatLabel {
+                            Text(stat)
+                                .foregroundStyle(.secondary)
+                        }
                         if item.card.hasBurst {
                             Text("Burst")
                                 .fontWeight(.bold)
                                 .foregroundStyle(.pink)
                         }
                         Spacer()
-                        Text(item.isDepleted ? "0%" : odds.precisePercentFormatted)
+                        Text(item.isDepleted || liveMatch.libraryCardCount == 0 ? "0%" : odds.precisePercentFormatted)
                             .fontWeight(.bold)
                             .foregroundStyle(item.isDepleted ? Color.secondary : Color.accentColor)
                     }
@@ -626,35 +932,62 @@ struct SoloCopilotView: View {
             }
             .buttonStyle(.plain)
             .disabled(item.isDepleted)
+            .accessibilityLabel("Mark 1 copy of \(item.card.name) seen")
+            .accessibilityValue("\(item.remainingCopies) of \(item.totalCopies) left")
 
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 Text("\(item.remainingCopies)/\(item.totalCopies)")
                     .font(.caption.weight(.bold).monospacedDigit())
-                    .frame(minWidth: 28)
+                    .contentTransition(.numericText())
+                    .frame(minWidth: 26)
                     .foregroundStyle(item.isDepleted ? Color.secondary : Color.primary)
 
                 Button {
                     liveMatch.restoreCopy(cardCode: item.card.code)
+                    hapticCounter += 1
                 } label: {
                     Image(systemName: "arrow.uturn.left.circle")
-                        .font(.subheadline)
+                        .font(.body)
+                        .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(item.seenCopies > 0 ? Color.secondary : Color.secondary.opacity(0.25))
                 .disabled(item.seenCopies == 0)
+                .accessibilityLabel("Restore 1 copy of \(item.card.name)")
 
                 Button {
                     liveMatch.togglePin(cardCode: item.card.code)
+                    hapticCounter += 1
                 } label: {
                     Image(systemName: item.isPinned ? "star.fill" : "star")
-                        .font(.subheadline)
+                        .font(.body)
+                        .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(item.isPinned ? Color.orange : Color.secondary.opacity(0.45))
+                .accessibilityLabel(item.isPinned ? "Stop watching \(item.card.name)" : "Watch \(item.card.name)")
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.vertical, 6)
         .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func markCardSeenWithToast(_ item: TrackedCardState) {
+        liveMatch.markSeen(cardCode: item.card.code)
+        hapticCounter += 1
+        toastTask?.cancel()
+        lastMarkedCardCode = item.card.code
+        withAnimation(.snappy(duration: 0.2)) {
+            lastMarkedToast = "Seen: \(item.card.name)"
+        }
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(2.2))
+            guard !Task.isCancelled else { return }
+            withAnimation {
+                lastMarkedToast = nil
+                lastMarkedCardCode = nil
+            }
+        }
     }
 }

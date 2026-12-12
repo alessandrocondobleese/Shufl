@@ -12,6 +12,7 @@ struct QuickLogMatchSheet: View {
 
     var preselectedDeck: Deck? = nil
     var preselectedSession: MatchSession? = nil
+    var editingRecord: MatchRecord? = nil
 
     @State private var selectedDeckID: UUID?
     @State private var deckVersionNumber: Int = 1
@@ -23,15 +24,21 @@ struct QuickLogMatchSheet: View {
     @State private var context: MatchContext = .locals
     @State private var selectedSessionID: UUID?
     @State private var keyCardCode: String? = nil
+    @State private var decidingFactor: MatchDecidingFactor? = nil
     @State private var notes: String = ""
 
     @State private var showingNewSession = false
     @State private var newSessionName = ""
     @State private var newSessionLocation = ""
+    @State private var hasHydrated = false
 
     private var selectedDeck: Deck? {
         if let id = selectedDeckID {
             return decks.first(where: { $0.id == id })
+        }
+        // When editing a match whose original deck was deleted, do NOT hijack another deck automatically!
+        if editingRecord != nil {
+            return nil
         }
         return preselectedDeck ?? decks.first
     }
@@ -42,14 +49,7 @@ struct QuickLogMatchSheet: View {
     }
 
     private var archetypeSuggestions: [String] {
-        let unique = Array(
-            NSOrderedSet(
-                array: existingMatches
-                    .map { $0.opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .filter { !$0.isEmpty }
-            )
-        ) as? [String] ?? []
-
+        let unique = MatchRecord.uniqueArchetypeSuggestions(from: existingMatches, limit: 24)
         let query = opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines)
         if query.isEmpty {
             return Array(unique.prefix(8))
@@ -69,7 +69,7 @@ struct QuickLogMatchSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if decks.isEmpty {
+                if decks.isEmpty && editingRecord == nil {
                     Section {
                         ContentUnavailableView(
                             "Create a Deck First",
@@ -79,17 +79,26 @@ struct QuickLogMatchSheet: View {
                     }
                 } else {
                     Section("Deck & Result") {
-                        Picker("Deck", selection: $selectedDeckID) {
-                            ForEach(decks) { deck in
-                                Text("\(deck.name) (v\(deck.currentVersionNumber))")
-                                    .tag(Optional(deck.id))
+                        if !decks.isEmpty {
+                            Picker("Deck", selection: $selectedDeckID) {
+                                if let existing = editingRecord, existing.deck == nil {
+                                    Text("\(existing.resolvedDeckName) (Deleted)")
+                                        .tag(UUID?.none)
+                                }
+                                ForEach(decks) { deck in
+                                    Text("\(deck.name) (v\(deck.currentVersionNumber))")
+                                        .tag(Optional(deck.id))
+                                }
                             }
-                        }
-                        .onChange(of: selectedDeckID) {
-                            if let deck = selectedDeck {
-                                deckVersionNumber = deck.currentVersionNumber
-                                keyCardCode = nil
+                            .onChange(of: selectedDeckID) {
+                                guard hasHydrated else { return }
+                                if let deck = selectedDeck {
+                                    deckVersionNumber = deck.currentVersionNumber
+                                    keyCardCode = nil
+                                }
                             }
+                        } else if let existing = editingRecord {
+                            LabeledContent("Deck", value: "\(existing.resolvedDeckName) (v\(existing.deckVersionNumber))")
                         }
 
                         // Outcome 3-button fast selector
@@ -217,12 +226,19 @@ struct QuickLogMatchSheet: View {
                             Stepper("Deck Version: v\(deckVersionNumber)", value: $deckVersionNumber, in: 1...max(deck.currentVersionNumber, 1))
                         }
 
+                        Picker("Deciding Factor", selection: $decidingFactor) {
+                            Text("None").tag(MatchDecidingFactor?.none)
+                            ForEach(MatchDecidingFactor.allCases) { factor in
+                                Label(factor.displayName, systemImage: factor.systemImage).tag(Optional(factor))
+                            }
+                        }
+
                         TextField("Notes (misplays, key turns, tech cards...)", text: $notes, axis: .vertical)
                             .lineLimit(2...5)
                     }
                 }
             }
-            .navigationTitle("Log Match")
+            .navigationTitle(editingRecord == nil ? "Log Match" : "Edit Match")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -233,7 +249,7 @@ struct QuickLogMatchSheet: View {
                         saveMatch()
                     }
                     .fontWeight(.semibold)
-                    .disabled(selectedDeck == nil)
+                    .disabled(selectedDeck == nil && editingRecord == nil)
                 }
             }
             .alert("New Session / Tournament", isPresented: $showingNewSession) {
@@ -241,24 +257,45 @@ struct QuickLogMatchSheet: View {
                 TextField("Location / Store (optional)", text: $newSessionLocation)
                 Button("Cancel", role: .cancel) {}
                 Button("Create") {
+                    let trimmedName = newSessionName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let trimmedLoc = newSessionLocation.trimmingCharacters(in: .whitespacesAndNewlines)
                     let session = MatchSession(
-                        name: newSessionName,
+                        name: trimmedName.isEmpty ? "Local Shop Session" : trimmedName,
                         context: context,
-                        location: newSessionLocation
+                        location: trimmedLoc
                     )
                     modelContext.insert(session)
                     selectedSessionID = session.id
                 }
             }
             .onAppear {
-                if selectedDeckID == nil {
-                    let initial = preselectedDeck ?? decks.first
-                    selectedDeckID = initial?.id
-                    deckVersionNumber = initial?.currentVersionNumber ?? 1
+                hasHydrated = false
+                if let record = editingRecord {
+                    selectedDeckID = record.deck?.id
+                    deckVersionNumber = record.deckVersionNumber
+                    outcome = record.outcome
+                    turnOrder = record.turnOrder
+                    opponentColors = Set(record.opponentColors)
+                    opponentArchetype = record.opponentArchetype
+                    didMulligan = record.didMulligan
+                    context = record.context
+                    selectedSessionID = record.session?.id
+                    keyCardCode = record.keyCardCode
+                    decidingFactor = record.decidingFactor
+                    notes = record.notes
+                } else {
+                    if selectedDeckID == nil {
+                        let initial = preselectedDeck ?? decks.first
+                        selectedDeckID = initial?.id
+                        deckVersionNumber = initial?.currentVersionNumber ?? 1
+                    }
+                    if selectedSessionID == nil, let preselectedSession {
+                        selectedSessionID = preselectedSession.id
+                        context = preselectedSession.context
+                    }
                 }
-                if selectedSessionID == nil, let preselectedSession {
-                    selectedSessionID = preselectedSession.id
-                    context = preselectedSession.context
+                Task { @MainActor in
+                    hasHydrated = true
                 }
             }
         }
@@ -270,7 +307,6 @@ struct QuickLogMatchSheet: View {
         } else if opponentColors.count < 2 {
             opponentColors.insert(color)
         } else {
-            // Replace oldest selection smoothly
             if let first = GundamColor.allCases.first(where: { opponentColors.contains($0) }) {
                 opponentColors.remove(first)
             }
@@ -279,10 +315,31 @@ struct QuickLogMatchSheet: View {
     }
 
     private func saveMatch() {
-        guard let deck = selectedDeck else { return }
         let orderedColors = GundamColor.allCases.filter { opponentColors.contains($0) }
+        if let existing = editingRecord {
+            if let deck = selectedDeck {
+                existing.deck = deck
+                existing.deckNameSnapshot = deck.name
+                deck.updatedAt = Date()
+            }
+            existing.deckVersionNumber = deckVersionNumber
+            existing.outcome = outcome
+            existing.turnOrder = turnOrder
+            existing.opponentColors = orderedColors
+            existing.opponentArchetype = opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines)
+            existing.didMulligan = didMulligan
+            existing.context = context
+            existing.session = selectedSession
+            existing.keyCardCode = keyCardCode
+            existing.decidingFactor = decidingFactor
+            existing.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+            dismiss()
+            return
+        }
+
+        guard let deck = selectedDeck else { return }
         let record = MatchRecord(
-            deck: deck,
+            deckNameSnapshot: deck.name,
             deckVersionNumber: deckVersionNumber,
             outcome: outcome,
             turnOrder: turnOrder,
@@ -291,11 +348,13 @@ struct QuickLogMatchSheet: View {
             didMulligan: didMulligan,
             context: context,
             keyCardCode: keyCardCode,
+            decidingFactor: decidingFactor,
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
-            playedAt: Date(),
-            session: selectedSession
+            playedAt: Date()
         )
         modelContext.insert(record)
+        record.deck = deck
+        record.session = selectedSession
         deck.updatedAt = Date()
         dismiss()
     }

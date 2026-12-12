@@ -71,3 +71,36 @@ nonisolated enum MatchContext: String, CaseIterable, Codable, Hashable, Sendable
         }
     }
 }
+
+nonisolated enum MatchDecidingFactor: String, CaseIterable, Codable, Hashable, Sendable, Identifiable {
+    case curvedOut = "curved_out"
+    case linkSnowball = "link_snowball"
+    case burstSwing = "burst_swing"
+    case bricked = "bricked"
+    case misplay = "misplay"
+    case techCard = "tech_card"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .curvedOut: "Smooth Early Turns"
+        case .linkSnowball: "Big Link Combo"
+        case .burstSwing: "Shield Burst Swing"
+        case .bricked: "Bad Draws / Slow Start"
+        case .misplay: "Mistake / Misplay"
+        case .techCard: "Clutch Tech Card"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .curvedOut: "chart.line.uptrend.xyaxis"
+        case .linkSnowball: "link"
+        case .burstSwing: "shield.lefthalf.filled.badge.checkmark"
+        case .bricked: "exclamationmark.triangle"
+        case .misplay: "arrow.uturn.backward"
+        case .techCard: "sparkles"
+        }
+    }
+}

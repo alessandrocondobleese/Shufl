@@ -1,5 +1,54 @@
 import SwiftUI
 
+struct InfoPopoverButton: View {
+    let title: String
+    let message: String
+
+    @State private var isPresented = false
+
+    var body: some View {
+        Button {
+            isPresented.toggle()
+        } label: {
+            Image(systemName: "questionmark.circle")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 28)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Explain \(title)")
+        .popover(isPresented: $isPresented) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(.subheadline.weight(.bold))
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .frame(maxWidth: 280, alignment: .leading)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+}
+
+struct ColorPip: View {
+    let color: GundamColor
+    var size: CGFloat = 10
+
+    var body: some View {
+        Circle()
+            .fill(color.swiftUIColor)
+            .overlay(
+                Circle()
+                    .strokeBorder(.primary.opacity(color == .white ? 0.35 : 0.15), lineWidth: 1)
+            )
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
 struct ColorPipStack: View {
     let colors: [GundamColor]
     var pipSize: CGFloat = 12
@@ -22,6 +71,7 @@ struct ColorPipStack: View {
                 }
             }
         }
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(colors.isEmpty ? "Colorless" : colors.map(\.rawValue).joined(separator: ", "))
     }
 }
@@ -35,6 +85,10 @@ struct ValidityBadge: View {
                 .font(.caption2)
             Text(report.statusSummary)
                 .font(.caption2.weight(.semibold))
+            if !report.issues.isEmpty {
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.bold))
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -43,6 +97,8 @@ struct ValidityBadge: View {
             Capsule()
                 .fill((report.isTournamentLegal ? Color.green : Color.orange).opacity(0.14))
         )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Deck status: \(report.statusSummary)")
     }
 }
 
@@ -104,7 +160,7 @@ struct CompactMenuButtonLabel: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
             Image(systemName: "chevron.up.chevron.down")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.caption2.weight(.semibold))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -117,22 +173,29 @@ struct CardQuickStatsRow: View {
     let card: Card
 
     var body: some View {
-        HStack(spacing: 5) {
+        WrappingChipLayout(spacing: 5, lineSpacing: 4) {
             if let color = card.color {
                 Circle()
                     .fill(color.swiftUIColor)
                     .overlay(Circle().strokeBorder(.primary.opacity(0.25), lineWidth: 0.75))
                     .frame(width: 9, height: 9)
+                    .padding(.vertical, 4)
             }
-            CardBadgePill(label: "Lv.\(card.level)", tint: .secondary)
-            CardBadgePill(label: "C\(card.cost)", tint: .blue)
-            if card.isUnit || card.isPilot || card.ap > 0 || card.hp > 0 {
-                CardBadgePill(label: "\(card.ap)/\(card.hp)", tint: .orange)
+            if !card.isResourceLike && !card.isUnitToken && !card.isEXBase {
+                CardBadgePill(label: "Lv.\(card.level)", tint: .secondary)
+                CardBadgePill(label: "C\(card.cost)", tint: .blue)
+            }
+            if card.isDualPilotCommand {
+                CardBadgePill(label: "Pilot/Cmd", tint: .purple)
+            }
+            if let stat = card.compactStatLabel {
+                CardBadgePill(label: stat, tint: card.isBaseLike ? .teal : (card.isPureCommand ? .purple : .orange))
             }
             if card.hasBurst {
                 CardBadgePill(label: "Burst", tint: .pink)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

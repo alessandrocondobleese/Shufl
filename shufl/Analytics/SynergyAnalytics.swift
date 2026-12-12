@@ -6,6 +6,7 @@ nonisolated struct TraitEnablerRow: Hashable, Sendable, Identifiable {
     let requiredTrait: String
     let enablerCopies: Int
     let deckSize: Int
+    let targetLevel: Int
     let openingEnablerOdds: Double
     let turnTwoEnablerOdds: Double
 
@@ -87,22 +88,30 @@ nonisolated enum SynergyAnalytics {
         }
 
         var traitRows: [TraitEnablerRow] = []
+        let conditionalN = max(deckSize - 1, 1)
         for item in consolidated where !item.card.referencedTraits.isEmpty {
             for reqTrait in item.card.referencedTraits {
                 let totalWithTrait = copiesByTrait[reqTrait] ?? 0
-                // Exclude the payoff card's own copies if it also carries the trait, so we measure true support copies
-                let selfCopies = item.card.traits.contains(reqTrait) ? item.count : 0
-                let enablers = max(0, totalWithTrait - selfCopies)
+                // Conditional on holding 1 copy of the payoff card: exclude only that 1 held copy
+                // if the payoff itself carries the trait, and draw the remaining hand slots from N - 1.
+                let heldSelfCopy = item.card.traits.contains(reqTrait) ? 1 : 0
+                let enablers = max(0, totalWithTrait - heldSelfCopy)
+                let targetLevel = max(item.card.level, 2)
+                let seenByTarget = HypergeometricMath.cardsSeenForLevel(
+                    targetLevel,
+                    goingFirst: true,
+                    population: safeN
+                )
                 let openOdds = HypergeometricMath.probabilityAtLeast(
-                    population: safeN,
+                    population: conditionalN,
                     successes: enablers,
-                    draws: min(5, safeN),
+                    draws: min(4, conditionalN),
                     minimum: 1
                 )
-                let t2Odds = HypergeometricMath.probabilityAtLeast(
-                    population: safeN,
+                let byLevelOdds = HypergeometricMath.probabilityAtLeast(
+                    population: conditionalN,
                     successes: enablers,
-                    draws: min(7, safeN),
+                    draws: min(max(4, seenByTarget - 1), conditionalN),
                     minimum: 1
                 )
                 traitRows.append(
@@ -112,8 +121,9 @@ nonisolated enum SynergyAnalytics {
                         requiredTrait: reqTrait,
                         enablerCopies: enablers,
                         deckSize: deckSize,
+                        targetLevel: targetLevel,
                         openingEnablerOdds: openOdds,
-                        turnTwoEnablerOdds: t2Odds
+                        turnTwoEnablerOdds: byLevelOdds
                     )
                 )
             }
@@ -158,6 +168,14 @@ nonisolated enum SynergyAnalytics {
         var deckUnitTotal = 0
         var formatEffWeightedSum = 0.0
 
+        let fallbackFormatEff: Double = {
+            let allLevels = baseline.byLevel.values
+            let totalSamples = allLevels.reduce(0) { $0 + $1.sampleCount }
+            guard totalSamples > 0 else { return 0 }
+            let weighted = allLevels.reduce(0.0) { $0 + $1.averageEfficiencyPerCost * Double($1.sampleCount) }
+            return weighted / Double(totalSamples)
+        }()
+
         for level in groupedUnits.keys.sorted() {
             let items = groupedUnits[level] ?? []
             let copies = items.reduce(0) { $0 + $1.count }
@@ -165,14 +183,13 @@ nonisolated enum SynergyAnalytics {
 
             let avgAP = Double(items.reduce(0) { $0 + $1.card.ap * $1.count }) / Double(copies)
             let avgHP = Double(items.reduce(0) { $0 + $1.card.hp * $1.count }) / Double(copies)
-            let eff = items.reduce(0.0) { sum, item in
-                sum + (Double(item.card.ap + item.card.hp) / Double(max(item.card.cost, 1))) * Double(item.count)
-            } / Double(copies)
+            let avgCost = Double(items.reduce(0) { $0 + max($1.card.cost, 1) * $1.count }) / Double(copies)
+            let eff = (avgAP + avgHP) / max(avgCost, 1.0)
 
             let fmt = baseline.byLevel[level]
             let fmtAP = fmt?.averageAP ?? baseline.overallAverageAP
             let fmtHP = fmt?.averageHP ?? baseline.overallAverageHP
-            let fmtEff = fmt?.averageEfficiencyPerCost ?? eff
+            let fmtEff = fmt?.averageEfficiencyPerCost ?? fallbackFormatEff
 
             deckEffSum += eff * Double(copies)
             formatEffWeightedSum += fmtEff * Double(copies)

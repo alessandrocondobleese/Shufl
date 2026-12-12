@@ -41,7 +41,7 @@ struct AnalyticsSynergiesTab: View {
                     StatMetricTile(
                         title: "Link Units",
                         value: "\(link.coveredLinkedUnitCopies)/\(link.totalLinkedUnitCopies)",
-                        subtitle: "\(link.orphanUnits.count) orphan",
+                        subtitle: link.orphanUnits.isEmpty ? "All paired" : "\(link.orphanUnits.count) missing Pilot",
                         tint: link.orphanUnits.isEmpty ? .primary : .orange
                     )
                     StatMetricTile(
@@ -89,12 +89,19 @@ struct AnalyticsSynergiesTab: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                            HStack(spacing: 12) {
-                                Text("Opening 5 Combo: \(item.openingComboOdds.precisePercentFormatted)")
-                                Text("With Mulligan: \(item.mulliganComboOdds.precisePercentFormatted)")
+                            WrappingChipLayout(spacing: 8, lineSpacing: 4) {
+                                Text("Playable Lv.\(item.targetLinkLevel) (Cost \(item.minCombinedCost))")
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(.primary)
+                                Text("Linked \(item.bestLinkedAP) AP / \(item.bestLinkedHP) HP")
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(.orange)
+                                Text("By Lv.\(item.targetLinkLevel): 1st \(item.linkTurnOddsFirst.percentFormatted) · 2nd \(item.linkTurnOddsSecond.percentFormatted)")
+                                Text("Opening 5 (w/ Mull): \(item.mulliganComboOdds.percentFormatted)")
                             }
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     .padding(10)
@@ -160,7 +167,7 @@ struct AnalyticsSynergiesTab: View {
                         HStack(spacing: 8) {
                             CardBadgePill(label: "(\(row.requiredTrait))", tint: row.isUnderSupported ? .orange : .blue)
                             Text("Hand: \(row.openingEnablerOdds.percentFormatted)")
-                            Text("By T2: \(row.turnTwoEnablerOdds.percentFormatted)")
+                            Text("By Lv.\(row.targetLevel): \(row.turnTwoEnablerOdds.percentFormatted)")
                         }
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -192,10 +199,10 @@ struct AnalyticsSynergiesTab: View {
                     .foregroundStyle(.secondary)
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
-                    StatMetricTile(title: "Expected", value: String(format: "%.2f", report.burstOdds.expectedInSixShields), subtitle: "Avg in 6 Shields", tint: .pink)
-                    StatMetricTile(title: "≥ 1 Burst", value: report.burstOdds.atLeastOne.percentFormatted, subtitle: "At least one", tint: .pink)
-                    StatMetricTile(title: "≥ 2 Bursts", value: report.burstOdds.atLeastTwo.percentFormatted, subtitle: "Two or more", tint: .pink)
-                    StatMetricTile(title: "≥ 3 Bursts", value: report.burstOdds.atLeastThree.percentFormatted, subtitle: "Three or more", tint: .pink)
+                    StatMetricTile(title: "Avg Bursts", value: String(format: "%.2f", report.burstOdds.expectedInSixShields), subtitle: "Expected in 6 Shields", tint: .pink)
+                    StatMetricTile(title: "1+ Burst", value: report.burstOdds.atLeastOne.percentFormatted, subtitle: "At least one", tint: .pink)
+                    StatMetricTile(title: "2+ Bursts", value: report.burstOdds.atLeastTwo.percentFormatted, subtitle: "Two or more", tint: .pink)
+                    StatMetricTile(title: "3+ Bursts", value: report.burstOdds.atLeastThree.percentFormatted, subtitle: "Three or more", tint: .pink)
                 }
             }
 
@@ -214,7 +221,7 @@ struct AnalyticsSynergiesTab: View {
                                 .frame(width: 92, alignment: .leading)
                             ProgressView(value: item.shareOfBursts)
                                 .tint(item.type.accentColor)
-                            Text("\(item.count) (≥1: \(item.atLeastOneInSixShields.percentFormatted))")
+                            Text("\(item.count) (1+: \(item.atLeastOneInSixShields.percentFormatted))")
                                 .font(.caption2.weight(.semibold).monospacedDigit())
                                 .frame(width: 96, alignment: .trailing)
                         }
@@ -285,7 +292,7 @@ struct AnalyticsSynergiesTab: View {
                 if synergy.deckOverallEfficiency > 0 {
                     let delta = synergy.deckOverallEfficiency - synergy.formatOverallEfficiency
                     let sign = delta >= 0 ? "+" : ""
-                    Text("\(String(format: "%.1f", synergy.deckOverallEfficiency)) stats/cost (\(sign)\(String(format: "%.1f", delta)))")
+                    Text("\(String(format: "%.1f", synergy.deckOverallEfficiency)) AP+HP/Cost (\(sign)\(String(format: "%.1f", delta)))")
                         .font(.caption2.weight(.bold).monospacedDigit())
                         .foregroundStyle(delta >= 0 ? .green : .orange)
                 }
@@ -311,6 +318,30 @@ struct AnalyticsSynergiesTab: View {
                 ])
                 .chartLegend(position: .bottom)
                 .frame(height: 175)
+
+                if !report.unitCombatStats.apDistribution.isEmpty {
+                    Divider()
+                    let ap3Plus = report.unitCombatStats.apDistribution.filter { $0.value >= 3 }.reduce(0) { $0 + $1.totalCount }
+                    let ap5Plus = report.unitCombatStats.apDistribution.filter { $0.value >= 5 }.reduce(0) { $0 + $1.totalCount }
+                    let hp4Plus = report.unitCombatStats.hpDistribution.filter { $0.value >= 4 }.reduce(0) { $0 + $1.totalCount }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Text("Unit Combat Breakpoints")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            InfoPopoverButton(
+                                title: "Combat Breakpoints",
+                                message: "3+ AP destroys an EX Base (3 HP) in one hit. 5+ AP clears most Main Deck Bases. 4+ HP lets a Unit survive common early 3 AP attacks."
+                            )
+                        }
+                        WrappingChipLayout(spacing: 6, lineSpacing: 6) {
+                            CardBadgePill(label: "3+ AP (EX Base): \(ap3Plus)", tint: .orange)
+                            CardBadgePill(label: "5+ AP (Base): \(ap5Plus)", tint: .red)
+                            CardBadgePill(label: "4+ HP (Survives 3 AP): \(hp4Plus)", tint: .green)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
             }
         }
         .padding(14)

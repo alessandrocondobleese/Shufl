@@ -4,6 +4,8 @@ import UIKit
 struct PlayTabView: View {
     @Environment(LiveMatchEngine.self) private var liveMatch
 
+    var onSwitchTab: ((RootTabView.AppTab) -> Void)? = nil
+
     @State private var showingFinishSheet = false
 
     var body: some View {
@@ -11,7 +13,10 @@ struct PlayTabView: View {
             if liveMatch.isMatchActive {
                 switch liveMatch.mode {
                 case .soloCopilot:
-                    SoloCopilotView(onEndMatch: { showingFinishSheet = true })
+                    SoloCopilotView(
+                        onEndMatch: { showingFinishSheet = true },
+                        onLeaveLive: { onSwitchTab?(.decks) }
+                    )
                 case .tabletop2P:
                     TabletopTwoPlayerView(onEndMatch: { showingFinishSheet = true })
                 }
@@ -19,23 +24,21 @@ struct PlayTabView: View {
                 PlaySetupView()
             }
         }
+        .toolbar(liveMatch.isMatchActive ? .hidden : .visible, for: .tabBar)
         .sheet(isPresented: $showingFinishSheet) {
             FinishMatchSheet()
         }
-        .task(id: liveMatch.isMatchActive) {
+        .onAppear {
             UIApplication.shared.isIdleTimerDisabled = liveMatch.isMatchActive
-            guard liveMatch.isMatchActive else { return }
-            while !Task.isCancelled && liveMatch.isMatchActive {
-                try? await Task.sleep(for: .seconds(1))
-                if !Task.isCancelled && liveMatch.isMatchActive {
-                    liveMatch.tickTimer()
-                }
+            if liveMatch.isMatchActive {
+                liveMatch.reconcileTimer()
             }
         }
+        .onChange(of: liveMatch.isMatchActive) {
+            UIApplication.shared.isIdleTimerDisabled = liveMatch.isMatchActive
+        }
         .onDisappear {
-            if !liveMatch.isMatchActive {
-                UIApplication.shared.isIdleTimerDisabled = false
-            }
+            UIApplication.shared.isIdleTimerDisabled = false
         }
     }
 }

@@ -3,7 +3,7 @@ import SwiftUI
 
 @main
 struct shuflApp: App {
-    @State private var catalog = CardCatalog()
+    @State private var catalog = CardCatalog(deferred: true)
     @State private var imageLoader = CardImageLoader()
     @State private var liveMatch = LiveMatchEngine()
 
@@ -30,6 +30,9 @@ struct shuflApp: App {
                 .environment(catalog)
                 .environment(imageLoader)
                 .environment(liveMatch)
+                .task {
+                    await catalog.loadAsync()
+                }
         }
         .modelContainer(sharedModelContainer)
     }

@@ -18,7 +18,7 @@ final class Deck {
     @Relationship(deleteRule: .cascade, inverse: \DeckSnapshot.deck)
     var snapshots: [DeckSnapshot]? = []
 
-    @Relationship(deleteRule: .cascade, inverse: \MatchRecord.deck)
+    @Relationship(deleteRule: .nullify, inverse: \MatchRecord.deck)
     var matches: [MatchRecord]? = []
 
     init(
@@ -90,15 +90,10 @@ final class Deck {
                 cardCode: card.code,
                 variantID: targetVariant.id,
                 quantity: delta,
-                section: targetSection,
-                deck: self
+                section: targetSection
             )
             context.insert(entry)
-            if entries == nil {
-                entries = [entry]
-            } else {
-                entries?.append(entry)
-            }
+            entry.deck = self
             if coverCardCode == nil, targetSection == .main {
                 coverCardCode = card.code
                 coverVariantID = targetVariant.id
@@ -117,8 +112,19 @@ final class Deck {
     }
 
     func removeEntry(_ entry: DeckEntry, in context: ModelContext) {
+        let removedCode = entry.cardCode
         entries?.removeAll { $0.id == entry.id }
+        entry.deck = nil
         context.delete(entry)
+        if coverCardCode == removedCode && totalQuantity(for: removedCode) == 0 {
+            if let fallback = entries(in: .main).first {
+                coverCardCode = fallback.cardCode
+                coverVariantID = fallback.variantID
+            } else {
+                coverCardCode = nil
+                coverVariantID = nil
+            }
+        }
         updatedAt = Date()
     }
 
@@ -145,18 +151,33 @@ final class Deck {
             label: label,
             changeNote: changeNote,
             entries: snapshotEntries,
-            createdAt: Date(),
-            deck: self
+            createdAt: Date()
         )
         context.insert(snapshot)
-        if snapshots == nil {
-            snapshots = [snapshot]
-        } else {
-            snapshots?.append(snapshot)
-        }
-        currentVersionNumber = nextVersion
+        snapshot.deck = self
+        currentVersionNumber = nextVersion + 1
         updatedAt = Date()
         return snapshot
+    }
+
+    func restoreSnapshot(_ snapshot: DeckSnapshot, in context: ModelContext) {
+        let existing = safeEntries
+        entries?.removeAll()
+        for entry in existing {
+            entry.deck = nil
+            context.delete(entry)
+        }
+        for item in snapshot.decodedEntries where item.quantity > 0 {
+            let restored = DeckEntry(
+                cardCode: item.cardCode,
+                variantID: item.variantID,
+                quantity: item.quantity,
+                section: item.section
+            )
+            context.insert(restored)
+            restored.deck = self
+        }
+        updatedAt = Date()
     }
 
     func resolvedEntries(using catalog: CardCatalog, section: DeckSection? = nil) -> [ResolvedDeckEntry] {

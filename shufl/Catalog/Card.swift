@@ -84,15 +84,61 @@ nonisolated struct Card: Codable, Hashable, Sendable, Identifiable {
     var isCommand: Bool { types.contains(.command) }
     var isBase: Bool { types.contains(.base) }
     var isDualPilotCommand: Bool { isPilot && isCommand }
+    var isPurePilot: Bool { isPilot && !isCommand }
+    var isPureCommand: Bool { isCommand && !isPilot }
+    var isUnitToken: Bool { types.contains(.unitToken) }
+    var isEXBase: Bool { types.contains(.exBase) }
+    var isResourceLike: Bool { types.contains(.resource) || types.contains(.exResource) }
+    var isBaseLike: Bool { isBase || isEXBase }
 
     var hasLinkRequirements: Bool { !link.isEmpty }
+
+    var commandTimingLabel: String? {
+        guard isCommand else { return nil }
+        let hasMain = triggers.contains("Main")
+        let hasAction = triggers.contains("Action")
+        switch (hasMain, hasAction) {
+        case (true, true): return "Main · Action"
+        case (true, false): return "Main"
+        case (false, true): return "Action"
+        case (false, false): return nil
+        }
+    }
+
+    /// Effects excluding vanilla placeholder `"-"` rows.
+    var visibleEffects: [CardEffect] {
+        effects.filter { eff in
+            let trimmed = eff.description.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !trimmed.isEmpty && trimmed != "-"
+        }
+    }
+
+    /// Compact Gundam TCG stat summary tailored to the card's role.
+    var compactStatLabel: String? {
+        if isResourceLike {
+            return nil
+        }
+        if isUnit || isUnitToken {
+            return "\(ap)/\(hp)"
+        }
+        if isPilot {
+            return "+\(ap)/+\(hp)"
+        }
+        if isBaseLike {
+            return "\(hp) HP"
+        }
+        return commandTimingLabel
+    }
 
     var defaultVariant: CardVariant {
         variants.first ?? CardVariant(id: "\(code)-0", rarity: "", imageName: "\(code)-0.webp")
     }
 
     var typeDisplayLabel: String {
-        types.map(\.displayName).joined(separator: " / ")
+        if isDualPilotCommand {
+            return "Pilot / Command"
+        }
+        return types.map(\.displayName).joined(separator: " / ")
     }
 
     func variant(for id: String?) -> CardVariant {
@@ -100,11 +146,15 @@ nonisolated struct Card: Codable, Hashable, Sendable, Identifiable {
         return variants.first(where: { $0.id == id }) ?? defaultVariant
     }
 
+    /// Official Gundam TCG CR 3-2-6-4:
+    /// Bracketed Pilot name Link requirements match any Pilot whose name contains the required name
+    /// at word boundaries (e.g. `[Elan Ceres]` matches `Elan Ceres (Enhanced Person Number 4)`
+    /// while `[Allelujah Haptism]` does NOT match `Hallelujah Haptism`).
     func matchesLink(with pilotCard: Card) -> Bool {
         guard !link.isEmpty, pilotCard.isPilot else { return false }
         if let pName = pilotCard.pilotName, !pName.isEmpty {
             let normalizedPilot = pName.casefoldNormalized
-            if link.pilots.contains(where: { $0.casefoldNormalized == normalizedPilot }) {
+            if link.pilots.contains(where: { normalizedPilot.containsWordBoundaryPhrase($0.casefoldNormalized) }) {
                 return true
             }
         }
@@ -121,5 +171,26 @@ nonisolated struct Card: Codable, Hashable, Sendable, Identifiable {
 nonisolated extension String {
     var casefoldNormalized: String {
         trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    func containsWordBoundaryPhrase(_ phrase: String) -> Bool {
+        guard !phrase.isEmpty else { return false }
+        if self == phrase { return true }
+        var searchStart = startIndex
+        while let range = self.range(of: phrase, range: searchStart..<endIndex) {
+            let leftOK: Bool = {
+                if range.lowerBound == startIndex { return true }
+                let prev = self[index(before: range.lowerBound)]
+                return !prev.isLetter && !prev.isNumber
+            }()
+            let rightOK: Bool = {
+                if range.upperBound == endIndex { return true }
+                let next = self[range.upperBound]
+                return !next.isLetter && !next.isNumber
+            }()
+            if leftOK && rightOK { return true }
+            searchStart = range.upperBound
+        }
+        return false
     }
 }

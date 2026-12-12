@@ -51,7 +51,7 @@ struct AnalyticsOverviewTab: View {
                 title: "Links",
                 value: "\(report.linkSynergy.totalLinkPairCount) pairs",
                 subtitle: report.linkSynergy.totalLinkedUnitCopies > 0
-                    ? "\(report.linkSynergy.coveredLinkedUnitCopies)/\(report.linkSynergy.totalLinkedUnitCopies) units covered"
+                    ? "\(report.linkSynergy.coveredLinkedUnitCopies)/\(report.linkSynergy.totalLinkedUnitCopies) Link Units paired"
                     : "No Link units",
                 tint: report.linkSynergy.orphanUnits.isEmpty ? .green : .orange
             )
@@ -79,10 +79,10 @@ struct AnalyticsOverviewTab: View {
                             ProgressView()
                                 .controlSize(.mini)
                         } else {
-                            Image(systemName: briefing == nil ? "sparkles" : "arrow.clockwise")
+                            Image(systemName: briefing?.source == .appleIntelligence ? "arrow.clockwise" : "sparkles")
                                 .font(.caption.weight(.semibold))
                         }
-                        Text(briefing == nil ? "Analyze" : "Refresh")
+                        Text(briefing == nil ? "Analyze" : (briefing?.source == .appleIntelligence ? "Refresh" : "Enhance with AI"))
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
                     }
@@ -264,11 +264,12 @@ struct AnalyticsOverviewTab: View {
                                 let fraction = CGFloat(item.count) / CGFloat(max(report.mainDeckCount, 1))
                                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                                     .fill(item.color?.swiftUIColor ?? .gray)
-                                    .frame(width: max(6, geo.size.width * fraction - 2))
+                                    .frame(width: max(0, geo.size.width * fraction - 2))
                             }
                         }
                     }
                     .frame(height: 12)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
 
                     WrappingChipLayout(spacing: 10, lineSpacing: 6) {
                         ForEach(report.colorBreakdown) { item in
@@ -295,36 +296,76 @@ struct AnalyticsOverviewTab: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
 
-                ForEach(report.typeBreakdown) { item in
-                    let pct = Double(item.count) / Double(max(report.mainDeckCount, 1))
-                    HStack {
-                        Label(item.type.displayName, systemImage: item.type.systemImage)
+                let total = max(report.mainDeckCount, 1)
+                let roleRows: [(label: String, icon: String, count: Int, tint: Color)] = [
+                    ("Units", CardType.unit.systemImage, report.unitCount, CardType.unit.accentColor),
+                    ("Pilots", CardType.pilot.systemImage, report.purePilotCount, CardType.pilot.accentColor),
+                    ("Pilot / Cmd", "person.badge.bolt.fill", report.dualPilotCommandCount, .indigo),
+                    ("Commands", CardType.command.systemImage, report.pureCommandCount, CardType.command.accentColor),
+                    ("Bases", CardType.base.systemImage, report.baseCount, CardType.base.accentColor),
+                ].filter { $0.count > 0 }
+
+                ForEach(roleRows, id: \.label) { row in
+                    let pct = Double(row.count) / Double(total)
+                    HStack(spacing: 8) {
+                        Label(row.label, systemImage: row.icon)
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(item.type.accentColor)
-                            .frame(width: 112, alignment: .leading)
+                            .foregroundStyle(row.tint)
+                            .frame(minWidth: 108, alignment: .leading)
+                            .lineLimit(1)
                         ProgressView(value: pct)
-                            .tint(item.type.accentColor)
-                        Text("\(item.count) (\(pct.percentFormatted))")
+                            .tint(row.tint)
+                        Text("\(row.count) (\(pct.percentFormatted))")
                             .font(.caption.weight(.semibold).monospacedDigit())
-                            .frame(width: 68, alignment: .trailing)
+                            .frame(minWidth: 64, alignment: .trailing)
                     }
                 }
 
                 if report.dualPilotCommandCount > 0 {
                     Label(
-                        "Includes \(report.dualPilotCommandCount) dual Pilot/Command cards (Effective Pilots: \(report.totalPilotSlotCount), Commands: \(report.totalCommandSlotCount))",
+                        "Effective Pilots: \(report.totalPilotSlotCount) · Commands: \(report.totalCommandSlotCount) · Note: Dual Pilot/Commands carry 0 Burst.",
                         systemImage: "info.circle"
                     )
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
+                }
+
+                if report.totalCommandSlotCount > 0 || !report.baseHPBreakdown.isEmpty {
+                    HStack(spacing: 6) {
+                        Text("Command Timing & Bases")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        InfoPopoverButton(
+                            title: "Main vs. Action Commands",
+                            message: "Main Commands can only be played on your turn. Action Commands can also be played during combat Action Steps on either player's turn."
+                        )
+                    }
+                    .padding(.top, 4)
+
+                    WrappingChipLayout(spacing: 6, lineSpacing: 6) {
+                        if report.mainOnlyCommandCount > 0 {
+                            CardBadgePill(label: "Main Cmd: \(report.mainOnlyCommandCount)", tint: .purple)
+                        }
+                        if report.actionOnlyCommandCount > 0 {
+                            CardBadgePill(label: "Action Cmd: \(report.actionOnlyCommandCount)", tint: .indigo)
+                        }
+                        if report.dualTimingCommandCount > 0 {
+                            CardBadgePill(label: "Main/Action: \(report.dualTimingCommandCount)", tint: .blue)
+                        }
+                        ForEach(report.baseHPBreakdown) { item in
+                            CardBadgePill(label: "Base \(item.label): \(item.count)", tint: .teal)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
 
             if !report.zoneBreakdown.isEmpty {
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Unit Zones")
+                    Text("Deployable Zones (Units & Bases)")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     WrappingChipLayout(spacing: 8, lineSpacing: 6) {

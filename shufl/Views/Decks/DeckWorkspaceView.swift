@@ -21,10 +21,18 @@ struct DeckWorkspaceView: View {
     @State private var selectedTab: WorkspaceTab = .builder
     @State private var showingVersionsSheet = false
     @State private var showingCoverPicker = false
+    @State private var showingNotesSheet = false
     @State private var showingRenameAlert = false
+    @State private var showingDeleteConfirm = false
+    @State private var pendingDeletionOnDismiss = false
     @State private var showingLogMatchSheet = false
     @State private var renameText = ""
     @State private var toastMessage: String?
+
+    private var exportedDeckText: String {
+        let resolved = deck.resolvedEntries(using: catalog)
+        return DeckListCodec.exportText(deckName: deck.name, entries: resolved)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -74,16 +82,24 @@ struct DeckWorkspaceView: View {
                     Button {
                         showingVersionsSheet = true
                     } label: {
-                        Label("Versions & Diff (v\(deck.currentVersionNumber))", systemImage: "clock.arrow.circlepath")
+                        Label("Deck History & Changes (v\(deck.currentVersionNumber))", systemImage: "clock.arrow.circlepath")
                     }
 
                     Button {
-                        let resolved = deck.resolvedEntries(using: catalog)
-                        let exported = DeckListCodec.exportText(deckName: deck.name, entries: resolved)
-                        UIPasteboard.general.string = exported
+                        UIPasteboard.general.string = exportedDeckText
                         toastMessage = "Deck list copied to clipboard"
                     } label: {
-                        Label("Export List to Clipboard", systemImage: "doc.on.clipboard")
+                        Label("Copy Deck List", systemImage: "doc.on.clipboard")
+                    }
+
+                    ShareLink(item: exportedDeckText) {
+                        Label("Share Deck List", systemImage: "square.and.arrow.up")
+                    }
+
+                    Button {
+                        showingNotesSheet = true
+                    } label: {
+                        Label("Deck Notes & Matchup Guide", systemImage: "note.text")
                     }
 
                     Button {
@@ -102,8 +118,7 @@ struct DeckWorkspaceView: View {
                     Divider()
 
                     Button(role: .destructive) {
-                        modelContext.delete(deck)
-                        dismiss()
+                        showingDeleteConfirm = true
                     } label: {
                         Label("Delete Deck", systemImage: "trash")
                     }
@@ -120,6 +135,28 @@ struct DeckWorkspaceView: View {
         }
         .sheet(isPresented: $showingLogMatchSheet) {
             QuickLogMatchSheet(preselectedDeck: deck)
+        }
+        .sheet(isPresented: $showingNotesSheet) {
+            DeckNotesSheet(deck: deck)
+        }
+        .confirmationDialog(
+            "Delete \"\(deck.name)\"?",
+            isPresented: $showingDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Deck", role: .destructive) {
+                pendingDeletionOnDismiss = true
+                dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes the deck and its saved snapshots. Logged match records will be preserved in Matches.")
+        }
+        .onDisappear {
+            if pendingDeletionOnDismiss {
+                pendingDeletionOnDismiss = false
+                modelContext.delete(deck)
+            }
         }
         .alert("Rename Deck", isPresented: $showingRenameAlert) {
             TextField("Deck Name", text: $renameText)
@@ -138,12 +175,53 @@ struct DeckWorkspaceView: View {
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .glassEffect(.regular, in: Capsule())
                     .padding(.bottom, 14)
                     .task(id: toastMessage) {
                         try? await Task.sleep(for: .seconds(2))
                         self.toastMessage = nil
                     }
+            }
+        }
+    }
+}
+
+private struct DeckNotesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let deck: Deck
+    @State private var notesText: String = ""
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Matchup tips, mulligan reminders, or cards to try for \(deck.name).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
+                    .padding(.top, 8)
+                TextEditor(text: $notesText)
+                    .padding(8)
+                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.horizontal)
+                    .padding(.bottom)
+            }
+            .navigationTitle("Deck Notes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Save") {
+                        deck.notes = notesText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        deck.updatedAt = Date()
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+            .onAppear {
+                notesText = deck.notes
             }
         }
     }

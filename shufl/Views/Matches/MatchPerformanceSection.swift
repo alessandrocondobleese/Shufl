@@ -6,6 +6,7 @@ struct MatchPerformanceSection: View {
 
     let report: MatchAnalyticsReport
     var showVersionBreakdown: Bool = false
+    var showDeckLeaderboard: Bool = false
 
     enum MatchupGrouping: String, CaseIterable, Identifiable {
         case archetype = "Archetype"
@@ -18,6 +19,9 @@ struct MatchPerformanceSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             kpiGrid
+            if showDeckLeaderboard && report.deckRankings.count > 1 {
+                deckLeaderboardCard
+            }
             if report.trend.count >= 2 {
                 winRateTrendChart
             }
@@ -33,11 +37,18 @@ struct MatchPerformanceSection: View {
     }
 
     private var kpiGrid: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+        let sampleNote: String
+        switch report.overall.confidence {
+        case .low: sampleNote = "\(report.overall.recordString) · Small sample"
+        case .moderate: sampleNote = "\(report.overall.recordString) · Medium sample"
+        case .high: sampleNote = "\(report.overall.recordString) · Solid sample"
+        }
+
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
             StatMetricTile(
                 title: "Win Rate",
                 value: report.overall.winRate.percentFormatted,
-                subtitle: report.overall.recordString,
+                subtitle: sampleNote,
                 tint: report.overall.winRate >= 0.5 ? .green : .red
             )
             StatMetricTile(
@@ -63,6 +74,57 @@ struct MatchPerformanceSection: View {
         if report.currentStreak > 0 { return "W\(report.currentStreak) streak" }
         if report.currentStreak < 0 { return "L\(abs(report.currentStreak)) streak" }
         return "Even"
+    }
+
+    private var deckLeaderboardCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Top Decks", systemImage: "trophy.fill")
+                    .font(.headline)
+                Spacer()
+                Text("Best win rate & volume")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            ForEach(Array(report.deckRankings.enumerated()), id: \.element.id) { idx, row in
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 8) {
+                        Text("#\(idx + 1)")
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 24, alignment: .leading)
+                        Text(row.deckName)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        confidenceBadge(row.record.confidence)
+                        Spacer()
+                        Text(row.record.recordString)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Text(row.record.winRate.percentFormatted)
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(row.record.winRate >= 0.5 ? .green : .red)
+                            .frame(width: 38, alignment: .trailing)
+                    }
+
+                    ProgressView(value: row.record.winRate)
+                        .tint(row.record.winRate >= 0.5 ? .green : .red)
+
+                    HStack(spacing: 12) {
+                        Text("1st: \(row.goingFirst.total > 0 ? "\(row.goingFirst.winRate.percentFormatted) (\(row.goingFirst.recordString))" : "—")")
+                        Text("2nd: \(row.goingSecond.total > 0 ? "\(row.goingSecond.winRate.percentFormatted) (\(row.goingSecond.recordString))" : "—")")
+                    }
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                }
+                if idx < report.deckRankings.count - 1 {
+                    Divider()
+                }
+            }
+        }
+        .padding(14)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var winRateTrendChart: some View {
@@ -131,9 +193,9 @@ struct MatchPerformanceSection: View {
     private var matchupMatrixCard: some View {
         let rows = matchupGrouping == .archetype ? report.matchupsByArchetype : report.matchupsByColorPair
 
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Matchup Matrix")
+                Text("Matchups")
                     .font(.headline)
                 Spacer()
                 Picker("Group", selection: $matchupGrouping) {
@@ -151,12 +213,13 @@ struct MatchPerformanceSection: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(rows) { row in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
                             ColorPipStack(colors: row.colors, pipSize: 10)
                             Text(row.label)
                                 .font(.subheadline.weight(.semibold))
                                 .lineLimit(1)
+                            confidenceBadge(row.record.confidence)
                             Spacer()
                             Text(row.record.recordString)
                                 .font(.caption.monospacedDigit())
@@ -168,12 +231,34 @@ struct MatchPerformanceSection: View {
                         }
                         ProgressView(value: row.record.winRate)
                             .tint(row.record.winRate >= 0.5 ? .green : .red)
+
+                        HStack(spacing: 12) {
+                            Text("1st: \(row.goingFirst.total > 0 ? "\(row.goingFirst.winRate.percentFormatted) (\(row.goingFirst.recordString))" : "—")")
+                            Text("2nd: \(row.goingSecond.total > 0 ? "\(row.goingSecond.winRate.percentFormatted) (\(row.goingSecond.recordString))" : "—")")
+                        }
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
                     }
+                    .padding(.vertical, 2)
                 }
             }
         }
         .padding(14)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func confidenceBadge(_ level: SampleConfidence) -> some View {
+        let tint: Color = switch level {
+        case .high: .green
+        case .moderate: .blue
+        case .low: .secondary
+        }
+        return Text(level.rawValue)
+            .font(.system(size: 9, weight: .bold))
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .foregroundStyle(tint)
+            .background(tint.opacity(0.14), in: Capsule())
     }
 
     private var versionComparisonCard: some View {

@@ -57,7 +57,7 @@ extension MatchOutcome {
     }
 }
 
-extension Double {
+nonisolated extension Double {
     var percentFormatted: String {
         "\(Int((self * 100).rounded()))%"
     }

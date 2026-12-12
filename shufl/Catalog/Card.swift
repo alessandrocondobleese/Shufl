@@ -69,6 +69,7 @@ nonisolated struct Card: Codable, Hashable, Sendable, Identifiable {
     let hasBurst: Bool
     let keywords: [CardKeyword]
     let tokenCodes: [String]
+    let referencedTraits: [String]
     let effects: [CardEffect]
     let variants: [CardVariant]
 

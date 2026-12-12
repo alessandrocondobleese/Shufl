@@ -1,6 +1,54 @@
 import Foundation
 import Observation
 
+nonisolated struct LevelCombatBaseline: Hashable, Sendable, Identifiable {
+    let level: Int
+    let sampleCount: Int
+    let averageAP: Double
+    let averageHP: Double
+    let averageStatTotal: Double
+    let averageEfficiencyPerCost: Double
+
+    var id: Int { level }
+}
+
+nonisolated struct FormatCombatBaseline: Hashable, Sendable {
+    let byLevel: [Int: LevelCombatBaseline]
+    let overallAverageAP: Double
+    let overallAverageHP: Double
+
+    static let empty = FormatCombatBaseline(byLevel: [:], overallAverageAP: 0, overallAverageHP: 0)
+
+    static func compute(from cards: [Card]) -> FormatCombatBaseline {
+        let units = cards.filter { $0.section == .main && $0.isUnit }
+        guard !units.isEmpty else { return .empty }
+
+        let grouped = Dictionary(grouping: units, by: \.level)
+        var map: [Int: LevelCombatBaseline] = [:]
+        for (level, items) in grouped {
+            let count = Double(items.count)
+            let avgAP = Double(items.reduce(0) { $0 + $1.ap }) / count
+            let avgHP = Double(items.reduce(0) { $0 + $1.hp }) / count
+            let avgEff = items.reduce(0.0) { sum, card in
+                sum + Double(card.ap + card.hp) / Double(max(card.cost, 1))
+            } / count
+            map[level] = LevelCombatBaseline(
+                level: level,
+                sampleCount: items.count,
+                averageAP: avgAP,
+                averageHP: avgHP,
+                averageStatTotal: avgAP + avgHP,
+                averageEfficiencyPerCost: avgEff
+            )
+        }
+
+        let totalCount = Double(units.count)
+        let overallAP = Double(units.reduce(0) { $0 + $1.ap }) / totalCount
+        let overallHP = Double(units.reduce(0) { $0 + $1.hp }) / totalCount
+        return FormatCombatBaseline(byLevel: map, overallAverageAP: overallAP, overallAverageHP: overallHP)
+    }
+}
+
 @Observable
 final class CardCatalog {
     private(set) var cards: [Card] = []
@@ -10,6 +58,7 @@ final class CardCatalog {
     private(set) var allTriggers: [String] = []
     private(set) var allCosts: [Int] = []
     private(set) var allLevels: [Int] = []
+    private(set) var formatCombatBaseline: FormatCombatBaseline = .empty
     private(set) var loadError: String?
 
     @ObservationIgnored
@@ -46,6 +95,7 @@ final class CardCatalog {
         allTriggers = Array(Set(loadedCards.flatMap(\.triggers))).sorted()
         allCosts = Array(Set(loadedCards.map(\.cost))).sorted()
         allLevels = Array(Set(loadedCards.map(\.level))).sorted()
+        formatCombatBaseline = FormatCombatBaseline.compute(from: loadedCards)
         searchIndex = Dictionary(uniqueKeysWithValues: loadedCards.map { card in
             var parts: [String] = [card.name, card.code]
             if let pilot = card.pilotName { parts.append(pilot) }

@@ -2,8 +2,10 @@ import Foundation
 
 nonisolated struct TurnProbability: Hashable, Sendable, Identifiable {
     let turn: Int
+    let effectiveLevel: Int
     let cardsSeen: Int
     let probability: Double
+    let label: String
 
     var id: Int { turn }
 }
@@ -83,8 +85,19 @@ nonisolated enum HypergeometricMath {
         return max(0, min(1, 1.0 - pow(1.0 - singleAttempt, 2)))
     }
 
-    /// Turn-by-turn cumulative probability of seeing at least `minSuccesses` copies by Turn 1...maxTurn.
-    /// In Gundam TCG both players start with 5 cards and draw 1 each turn (Turn 1 draws 1 → 6 cards seen; Going 2nd starts with EX Resource and draws 1 on Turn 1 as well, or toggleable).
+    /// Exact Gundam TCG cards seen upon reaching effective Level `level`:
+    /// - Going 1st draws on Turn 1 → reaches Level L on Turn L with `5 + L` cards seen (1 card ahead).
+    /// - Going 2nd starts with 1 EX Resource (already Level 1 on Opp T1 with 5 cards) → reaches Level L with `4 + L` cards seen.
+    static func cardsSeenForLevel(_ level: Int, goingFirst: Bool, population N: Int) -> Int {
+        let clampedLevel = max(1, level)
+        let raw = goingFirst ? (openingHandSize + clampedLevel) : (openingHandSize - 1 + clampedLevel)
+        return min(max(openingHandSize, raw), max(N, 1))
+    }
+
+    /// Official Gundam TCG turn-by-turn cumulative probability curve:
+    /// Both players open with 5 cards and draw 1 on Turn 1 (`5 + turn` cards on their own Turn `t`).
+    /// Going 1st is at Level `t` on Turn `t` (`5 + L` cards at Lv.L).
+    /// Going 2nd starts with 1 EX Resource (already Lv.1 with 5 cards during Opponent's T1, Lv.2 with 6 cards on own T1 → `4 + L` cards at Lv.L).
     static func turnByTurnCurve(
         population N: Int,
         successes K: Int,
@@ -93,20 +106,28 @@ nonisolated enum HypergeometricMath {
         maxTurn: Int = 6
     ) -> [TurnProbability] {
         guard N > 0, maxTurn >= 0 else { return [] }
-        // Turn 0 = opening hand (5 cards). Turn t >= 1 = 5 + t cards seen (draw 1 at start of each turn).
-        // Going 2nd players often evaluate having seen 1 fewer draw before opponent's turn; we model standard draw-per-turn (5 + turn) and allow Going 1st/2nd offset comparison.
-        let extraDrawOffset = goingFirst ? 0 : 1
         return (0...maxTurn).map { turn in
-            let seen = turn == 0
-                ? min(openingHandSize, N)
-                : min(openingHandSize + turn + extraDrawOffset, N)
+            let seen = min(openingHandSize + turn, N)
+            let effectiveLevel = goingFirst ? turn : (turn + 1)
+            let label: String
+            if turn == 0 {
+                label = goingFirst ? "Hand" : "Lv.1"
+            } else {
+                label = "T\(turn)·L\(effectiveLevel)"
+            }
             let prob = probabilityAtLeast(
                 population: N,
                 successes: K,
                 draws: seen,
                 minimum: minSuccesses
             )
-            return TurnProbability(turn: turn, cardsSeen: seen, probability: prob)
+            return TurnProbability(
+                turn: turn,
+                effectiveLevel: effectiveLevel,
+                cardsSeen: seen,
+                probability: prob,
+                label: label
+            )
         }
     }
 

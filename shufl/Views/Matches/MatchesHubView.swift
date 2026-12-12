@@ -10,10 +10,11 @@ struct MatchesHubView: View {
 
     @State private var selectedDeckID: UUID? = nil
     @State private var selectedContext: MatchContext? = nil
+    @State private var timeWindow: MatchTimeWindow = .all
     @State private var showingLogMatch = false
 
     private var filteredMatches: [MatchRecord] {
-        allMatches.filter { match in
+        let base = allMatches.filter { match in
             if let selectedDeckID, match.deck?.id != selectedDeckID {
                 return false
             }
@@ -22,6 +23,8 @@ struct MatchesHubView: View {
             }
             return true
         }
+        let allowedIDs = Set(timeWindow.apply(to: base.map(\.analyticsSnapshot)).map(\.id))
+        return base.filter { allowedIDs.contains($0.id) }
     }
 
     private var report: MatchAnalyticsReport {
@@ -56,7 +59,8 @@ struct MatchesHubView: View {
                         } else {
                             MatchPerformanceSection(
                                 report: report,
-                                showVersionBreakdown: selectedDeckID != nil
+                                showVersionBreakdown: selectedDeckID != nil,
+                                showDeckLeaderboard: selectedDeckID == nil
                             )
                         }
 
@@ -127,10 +131,23 @@ struct MatchesHubView: View {
                         .background(.regularMaterial, in: Capsule())
                 }
 
-                if selectedDeckID != nil || selectedContext != nil {
+                Menu {
+                    ForEach(MatchTimeWindow.allCases) { window in
+                        Button(window.rawValue) { timeWindow = window }
+                    }
+                } label: {
+                    Label(timeWindow.rawValue, systemImage: "calendar")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.regularMaterial, in: Capsule())
+                }
+
+                if selectedDeckID != nil || selectedContext != nil || timeWindow != .all {
                     Button("Reset") {
                         selectedDeckID = nil
                         selectedContext = nil
+                        timeWindow = .all
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.red)
@@ -202,6 +219,7 @@ struct DeckMatchesTabView: View {
     let onLogMatch: () -> Void
 
     @State private var selectedVersion: Int? = nil
+    @State private var timeWindow: MatchTimeWindow = .all
 
     private var allDeckMatches: [MatchRecord] {
         deck.safeMatches
@@ -212,8 +230,14 @@ struct DeckMatchesTabView: View {
     }
 
     private var filteredMatches: [MatchRecord] {
-        guard let selectedVersion else { return allDeckMatches }
-        return allDeckMatches.filter { $0.deckVersionNumber == selectedVersion }
+        let byVersion: [MatchRecord]
+        if let selectedVersion {
+            byVersion = allDeckMatches.filter { $0.deckVersionNumber == selectedVersion }
+        } else {
+            byVersion = allDeckMatches
+        }
+        let allowedIDs = Set(timeWindow.apply(to: byVersion.map(\.analyticsSnapshot)).map(\.id))
+        return byVersion.filter { allowedIDs.contains($0.id) }
     }
 
     private var report: MatchAnalyticsReport {
@@ -234,9 +258,21 @@ struct DeckMatchesTabView: View {
                 .padding(.top, 48)
             } else {
                 VStack(alignment: .leading, spacing: 16) {
-                    if availableVersions.count > 1 {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            Menu {
+                                ForEach(MatchTimeWindow.allCases) { window in
+                                    Button(window.rawValue) { timeWindow = window }
+                                }
+                            } label: {
+                                Label(timeWindow.rawValue, systemImage: "calendar")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(.regularMaterial, in: Capsule())
+                            }
+
+                            if availableVersions.count > 1 {
                                 versionChip(label: "All Versions", version: nil)
                                 ForEach(availableVersions, id: \.self) { version in
                                     versionChip(label: "v\(version)", version: version)

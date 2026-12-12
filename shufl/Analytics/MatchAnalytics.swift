@@ -1,5 +1,35 @@
 import Foundation
 
+nonisolated enum MatchTimeWindow: String, CaseIterable, Hashable, Sendable, Identifiable {
+    case all = "All Time"
+    case last10 = "Last 10"
+    case last25 = "Last 25"
+    case last30Days = "30 Days"
+
+    var id: String { rawValue }
+
+    func apply(to matches: [MatchRecordSnapshot], now: Date = Date()) -> [MatchRecordSnapshot] {
+        let newestFirst = matches.sorted { $0.playedAt > $1.playedAt }
+        switch self {
+        case .all:
+            return newestFirst
+        case .last10:
+            return Array(newestFirst.prefix(10))
+        case .last25:
+            return Array(newestFirst.prefix(25))
+        case .last30Days:
+            let cutoff = now.addingTimeInterval(-30 * 24 * 60 * 60)
+            return newestFirst.filter { $0.playedAt >= cutoff }
+        }
+    }
+}
+
+nonisolated enum SampleConfidence: String, Hashable, Sendable {
+    case low = "Low"
+    case moderate = "Med"
+    case high = "High"
+}
+
 nonisolated struct MatchRecordSnapshot: Hashable, Sendable, Identifiable {
     let id: UUID
     let deckID: UUID?
@@ -48,6 +78,25 @@ nonisolated struct RecordSplit: Hashable, Sendable {
         draws > 0 ? "\(wins)-\(losses)-\(draws)" : "\(wins)-\(losses)"
     }
 
+    var confidence: SampleConfidence {
+        if total >= 15 { return .high }
+        if total >= 5 { return .moderate }
+        return .low
+    }
+
+    /// 90% Wilson score confidence interval (z = 1.6449) for winrate reliability.
+    var wilsonBounds: (lower: Double, upper: Double) {
+        guard total > 0 else { return (0, 0) }
+        let n = Double(total)
+        let p = winRate
+        let z = 1.6448536
+        let z2 = z * z
+        let denom = 1.0 + z2 / n
+        let center = (p + z2 / (2.0 * n)) / denom
+        let margin = (z * sqrt((p * (1.0 - p) + z2 / (4.0 * n)) / n)) / denom
+        return (max(0, center - margin), min(1, center + margin))
+    }
+
     static let empty = RecordSplit(wins: 0, losses: 0, draws: 0)
 }
 
@@ -55,8 +104,21 @@ nonisolated struct MatchupStatRow: Hashable, Sendable, Identifiable {
     let label: String
     let colors: [GundamColor]
     let record: RecordSplit
+    let goingFirst: RecordSplit
+    let goingSecond: RecordSplit
 
     var id: String { label }
+}
+
+nonisolated struct DeckRankingRow: Hashable, Sendable, Identifiable {
+    let deckID: UUID?
+    let deckName: String
+    let record: RecordSplit
+    let goingFirst: RecordSplit
+    let goingSecond: RecordSplit
+    let lastPlayedAt: Date
+
+    var id: String { deckID?.uuidString ?? deckName }
 }
 
 nonisolated struct VersionStatRow: Hashable, Sendable, Identifiable {
@@ -88,9 +150,10 @@ nonisolated struct MatchAnalyticsReport: Hashable, Sendable {
     let goingSecond: RecordSplit
     let withMulligan: RecordSplit
     let keptHand: RecordSplit
-    let currentStreak: Int // positive = win streak, negative = loss streak
+    let currentStreak: Int
     let matchupsByArchetype: [MatchupStatRow]
     let matchupsByColorPair: [MatchupStatRow]
+    let deckRankings: [DeckRankingRow]
     let byVersion: [VersionStatRow]
     let trend: [WinRatePoint]
     let keyCards: [KeyCardStatRow]
@@ -118,23 +181,55 @@ nonisolated enum MatchAnalytics {
             }
         }
 
-        // Matchups by archetype
+        // Matchups by archetype (with Going 1st vs Going 2nd splits)
         let archetypeGroups = Dictionary(grouping: chronological, by: \.normalizedArchetype)
         let matchupsByArchetype = archetypeGroups.map { label, items in
             let representativeColors = items.last(where: { !$0.opponentColors.isEmpty })?.opponentColors ?? []
-            return MatchupStatRow(label: label, colors: representativeColors, record: split(items))
+            return MatchupStatRow(
+                label: label,
+                colors: representativeColors,
+                record: split(items),
+                goingFirst: split(items.filter { $0.turnOrder == .first }),
+                goingSecond: split(items.filter { $0.turnOrder == .second })
+            )
         }
         .sorted { ($0.record.total, $0.record.winRate) > ($1.record.total, $1.record.winRate) }
 
-        // Matchups by color pair
+        // Matchups by color pair (with Going 1st vs Going 2nd splits)
         let colorGroups = Dictionary(grouping: chronological, by: \.colorPairKey)
         let matchupsByColorPair = colorGroups.map { label, items in
             let colors = GundamColor.allCases.filter { color in
                 items.first?.opponentColors.contains(color) ?? false
             }
-            return MatchupStatRow(label: label, colors: colors, record: split(items))
+            return MatchupStatRow(
+                label: label,
+                colors: colors,
+                record: split(items),
+                goingFirst: split(items.filter { $0.turnOrder == .first }),
+                goingSecond: split(items.filter { $0.turnOrder == .second })
+            )
         }
         .sorted { ($0.record.total, $0.record.winRate) > ($1.record.total, $1.record.winRate) }
+
+        // Deck Leaderboard (sorted by Wilson lower bound then total games for fair ranking)
+        let deckGroups = Dictionary(grouping: chronological) { $0.deckID?.uuidString ?? $0.deckName }
+        let deckRankings: [DeckRankingRow] = deckGroups.values.compactMap { items in
+            guard let latest = items.last else { return nil }
+            return DeckRankingRow(
+                deckID: latest.deckID,
+                deckName: latest.deckName,
+                record: split(items),
+                goingFirst: split(items.filter { $0.turnOrder == .first }),
+                goingSecond: split(items.filter { $0.turnOrder == .second }),
+                lastPlayedAt: latest.playedAt
+            )
+        }
+        .sorted { lhs, rhs in
+            if abs(lhs.record.wilsonBounds.lower - rhs.record.wilsonBounds.lower) > 0.001 {
+                return lhs.record.wilsonBounds.lower > rhs.record.wilsonBounds.lower
+            }
+            return (lhs.record.winRate, lhs.record.total) > (rhs.record.winRate, rhs.record.total)
+        }
 
         // By deck version
         let versionGroups = Dictionary(grouping: chronological, by: \.deckVersionNumber)
@@ -173,6 +268,7 @@ nonisolated enum MatchAnalytics {
             currentStreak: streak,
             matchupsByArchetype: matchupsByArchetype,
             matchupsByColorPair: matchupsByColorPair,
+            deckRankings: deckRankings,
             byVersion: byVersion,
             trend: trend,
             keyCards: keyCards

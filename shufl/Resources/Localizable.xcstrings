@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "–%lld× %@  →  +%lld× %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "–%1$lld× %2$@  →  +%3$lld× %4$@"
+          }
+        }
+      }
+    },
     "—" : {
 
     },
@@ -68,6 +78,16 @@
         }
       }
     },
+    "%@ (Lv.%lld/C%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (Lv.%2$lld/C%3$lld)"
+          }
+        }
+      }
+    },
     "%@ (v%lld)" : {
       "localizations" : {
         "en" : {
@@ -98,11 +118,24 @@
         }
       }
     },
-    "%@ covered" : {
-
-    },
     "%@ Curve" : {
 
+    },
+    "%@ Curve Comparison" : {
+
+    },
+    "%@ paired" : {
+
+    },
+    "%@ stats/cost (%@%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ stats/cost (%2$@%3$@)"
+          }
+        }
+      }
     },
     "%@ v%lld" : {
       "localizations" : {
@@ -137,6 +170,16 @@
         }
       }
     },
+    "%lld (≥1: %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld (≥1: %2$@)"
+          }
+        }
+      }
+    },
     "%lld → %lld" : {
       "localizations" : {
         "en" : {
@@ -148,6 +191,12 @@
       }
     },
     "%lld cards" : {
+
+    },
+    "%lld low support" : {
+
+    },
+    "%lld matches" : {
 
     },
     "%lld Pilot copies" : {
@@ -166,12 +215,12 @@
     "%lld unrecognized line(s)" : {
 
     },
-    "%lld/%lld copies (%lld unique)" : {
+    "%lld/%lld (%lld unique)" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$lld/%2$lld copies (%3$lld unique)"
+            "value" : "%1$lld/%2$lld (%3$lld unique)"
           }
         }
       }
@@ -202,19 +251,55 @@
         }
       }
     },
+    "%lld× %@ (Lv.%lld/C%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld× %2$@ (Lv.%3$lld/C%4$lld)"
+          }
+        }
+      }
+    },
+    "%lldk hands · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lldk hands · %2$@"
+          }
+        }
+      }
+    },
     "+%lld" : {
 
     },
+    "+%lld / –%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "+%1$lld / –%2$lld"
+          }
+        }
+      }
+    },
     "0 Pilots" : {
+
+    },
+    "1st: %@" : {
+
+    },
+    "2nd: %@" : {
 
     },
     "6 Shields" : {
 
     },
-    "6-Shield Burst Probability (%lld Burst cards in deck)" : {
+    "50%" : {
 
     },
-    "50%" : {
+    "A: %@" : {
 
     },
     "Active Link Ready in Hand!" : {
@@ -223,7 +308,7 @@
     "Add" : {
 
     },
-    "Add a Unit with a Link requirement to compute Unit + Pilot combo probabilities." : {
+    "Add a Unit with a Link requirement to check Unit + Pilot draw odds." : {
 
     },
     "Add Cards" : {
@@ -232,10 +317,10 @@
     "Add cards to %@ first to pick a cover card." : {
 
     },
-    "Add cards to your Main Deck to test opening hands, mulligans, and 6-Shield Burst setups." : {
+    "Add cards to your Main Deck to see curves, Turn 1–5 playability, Links, and draw odds." : {
 
     },
-    "Add cards to your Main Deck to unlock curves, Link synergies, Burst odds, and hypergeometric probabilities." : {
+    "Add cards to your Main Deck to test opening hands, mulligans, and 6-Shield Burst setups." : {
 
     },
     "Add Round" : {
@@ -248,6 +333,9 @@
 
     },
     "Add to Deck" : {
+
+    },
+    "Add Units to compare your AP + HP curve against the average card at each Level." : {
 
     },
     "Advanced Filters" : {
@@ -263,6 +351,9 @@
 
     },
     "All Decks" : {
+
+    },
+    "Analyze" : {
 
     },
     "Any Color" : {
@@ -299,20 +390,28 @@
     "Artwork Variants (%lld) — Tap to preview" : {
 
     },
-    "At least %lld cop%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "At least %1$lld cop%2$@"
-          }
-        }
-      }
-    },
     "Auto" : {
 
     },
     "Available Artwork Variants" : {
+
+    },
+    "Avg AP + HP" : {
+
+    },
+    "B: %@" : {
+
+    },
+    "Baseline" : {
+
+    },
+    "Best win rate & volume" : {
+
+    },
+    "Both builds have identical card lists." : {
+
+    },
+    "Build" : {
 
     },
     "Burst" : {
@@ -321,13 +420,19 @@
     "BURST" : {
 
     },
+    "Burst by Card Type" : {
+
+    },
     "Burst, Triggers & Keywords" : {
 
     },
-    "C%lld" : {
+    "By T2: %@" : {
 
     },
     "Cancel" : {
+
+    },
+    "Card Differences (A → B)" : {
 
     },
     "Card Type" : {
@@ -342,10 +447,19 @@
     "Catalog Unavailable" : {
 
     },
+    "Chance of Burst in 6 Shields (%lld Burst cards)" : {
+
+    },
+    "Chance to hold a card whose Level & Cost you can afford on each turn." : {
+
+    },
     "Change Cover Art" : {
 
     },
     "Change notes (optional)" : {
+
+    },
+    "Checking hands, curves, and synergies..." : {
 
     },
     "Choose Deck Cover" : {
@@ -360,10 +474,22 @@
     "Colors" : {
 
     },
+    "Compare" : {
+
+    },
+    "Compare Against" : {
+
+    },
     "Compare against Current Draft" : {
 
     },
     "Compare Changes" : {
+
+    },
+    "Compare Mode" : {
+
+    },
+    "Comparing %@ (A) → Current Draft (B)" : {
 
     },
     "Compatible Pilots in Catalog (%lld)" : {
@@ -375,10 +501,10 @@
     "Cost" : {
 
     },
-    "Cost Op" : {
+    "Cost %lld" : {
 
     },
-    "Cost Val" : {
+    "Cost Op" : {
 
     },
     "Count" : {
@@ -391,6 +517,9 @@
 
     },
     "Create a Gundam TCG deck from scratch or import a list from your clipboard." : {
+
+    },
+    "Create a second deck to compare curves, synergies, and tempo side by side." : {
 
     },
     "Current Deck Cover" : {
@@ -426,6 +555,9 @@
     "Deck Section" : {
 
     },
+    "Deck Summary" : {
+
+    },
     "Deck Version: v%lld" : {
 
     },
@@ -451,6 +583,12 @@
 
     },
     "Draw" : {
+
+    },
+    "Draw at least %lld" : {
+
+    },
+    "Draw Odds" : {
 
     },
     "Dual Pilot / Command Only" : {
@@ -480,10 +618,25 @@
     "Game" : {
 
     },
+    "Game Start Simulation" : {
+
+    },
     "Generated Unit Tokens" : {
 
     },
-    "Going 1st (vs Going 2nd draw offset)" : {
+    "Get a quick overview of your deck's strengths, weak spots, and what hands to keep going 1st or 2nd." : {
+
+    },
+    "Going 1st" : {
+
+    },
+    "Going 1st draws on Turn 1 (+1 card seen at each Level)." : {
+
+    },
+    "Going 2nd (EX)" : {
+
+    },
+    "Going 2nd starts with 1 EX Resource (1 Level ahead, 1 fewer card per Level)." : {
 
     },
     "Grid View" : {
@@ -501,16 +654,13 @@
     "Hand (%lld)" : {
 
     },
-    "Hand (5)" : {
+    "Hand: %@" : {
 
     },
     "Has Burst" : {
 
     },
     "Has Link Requirement" : {
-
-    },
-    "Hypergeometric Probability Calculator" : {
 
     },
     "Import" : {
@@ -538,6 +688,9 @@
         }
       }
     },
+    "Keep Hand If..." : {
+
+    },
     "Key / MVP Card" : {
 
     },
@@ -563,22 +716,19 @@
     "Level Op" : {
 
     },
-    "Level Val" : {
+    "Link Pairs" : {
+
+    },
+    "Link ready: %@" : {
 
     },
     "Link Requirement" : {
-
-    },
-    "Link Synergy Analyzer" : {
 
     },
     "Link Unit" : {
 
     },
     "List View" : {
-
-    },
-    "Live Next-Draw Odds (%lld cards left)" : {
 
     },
     "Location / Store (optional)" : {
@@ -637,16 +787,19 @@
     "Matches are tracked per deck. Create a deck in the Decks tab to start logging games." : {
 
     },
-    "Matching Pool:" : {
+    "Matching Cards:" : {
 
     },
-    "Matchup Matrix" : {
+    "Matchups" : {
 
     },
     "More" : {
 
     },
     "Mulligan" : {
+
+    },
+    "Mulligan Guide" : {
 
     },
     "MVP: %@" : {
@@ -662,6 +815,9 @@
 
     },
     "New Session / Tournament" : {
+
+    },
+    "Next Draw Chances (%lld cards left)" : {
 
     },
     "No %@ Cards" : {
@@ -694,7 +850,13 @@
     "No Matching Cards" : {
 
     },
+    "No Other Decks to Compare" : {
+
+    },
     "No Rounds Logged" : {
+
+    },
+    "No Saved Versions Yet" : {
 
     },
     "No Units with Link requirements in your Main Deck yet." : {
@@ -706,13 +868,22 @@
     "None (Standalone)" : {
 
     },
+    "None of your Main Deck cards need specific traits to trigger." : {
+
+    },
     "Not used in any deck yet." : {
 
     },
     "Notes (misplays, key turns, tech cards...)" : {
 
     },
+    "On-Device AI" : {
+
+    },
     "Opening 5 Combo: %@" : {
+
+    },
+    "Opening Hand Health" : {
 
     },
     "Opponent Colors (up to 2)" : {
@@ -742,6 +913,9 @@
     "Pilots Without Matching Link Units" : {
 
     },
+    "Playability Comparison" : {
+
+    },
     "Probability" : {
 
     },
@@ -754,7 +928,16 @@
     "R%lld" : {
 
     },
+    "Re-run" : {
+
+    },
     "Recent Matches (%lld)" : {
+
+    },
+    "Refresh" : {
+
+    },
+    "Remove" : {
 
     },
     "Remove from Deck" : {
@@ -784,6 +967,9 @@
     "Save" : {
 
     },
+    "Save a version snapshot from the deck's ••• menu to compare v1 vs v2 builds." : {
+
+    },
     "Save New Version Snapshot" : {
 
     },
@@ -800,6 +986,9 @@
 
     },
     "Section" : {
+
+    },
+    "See how swapping a card affects your early turns without changing your saved deck." : {
 
     },
     "Select 1 or more cards (%lld/%lld copies)" : {
@@ -840,10 +1029,16 @@
     "Show All Alt-Art Variants" : {
 
     },
+    "Smart Summary" : {
+
+    },
     "Sort" : {
 
     },
     "Sort By" : {
+
+    },
+    "Source" : {
 
     },
     "Split Copies by Variant" : {
@@ -852,12 +1047,12 @@
     "Suggested Unit Tokens" : {
 
     },
-    "T%lld (%lld)" : {
+    "Swap %lld cop%@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "T%1$lld (%2$lld)"
+            "value" : "Swap %1$lld cop%2$@"
           }
         }
       }
@@ -871,6 +1066,21 @@
     "Target Mode" : {
 
     },
+    "Test 60,000 hands on both decks to compare dead hands, Turn 2 playability, and Turn 3 Links." : {
+
+    },
+    "Test a Card Swap" : {
+
+    },
+    "Test Swap" : {
+
+    },
+    "Testing 100,000 opening hands..." : {
+
+    },
+    "Testing Swap..." : {
+
+    },
     "To" : {
 
     },
@@ -878,6 +1088,9 @@
 
     },
     "Took Mulligan" : {
+
+    },
+    "Top Decks" : {
 
     },
     "Top Traits" : {
@@ -896,6 +1109,9 @@
     "Track your Gundam TCG games in seconds to uncover winrates, Going 1st vs 2nd splits, and matchup trends." : {
 
     },
+    "Trait Support" : {
+
+    },
     "Traits" : {
 
     },
@@ -911,6 +1127,9 @@
     "Turn" : {
 
     },
+    "Turn %lld" : {
+
+    },
     "Turn Order" : {
 
     },
@@ -918,6 +1137,12 @@
 
     },
     "Type" : {
+
+    },
+    "Unit ready: %@" : {
+
+    },
+    "Unit Stats vs Average" : {
 
     },
     "Unit Zones" : {
@@ -965,6 +1190,9 @@
 
     },
     "vs %@" : {
+
+    },
+    "What You Can Play Each Turn" : {
 
     },
     "Win Rate" : {

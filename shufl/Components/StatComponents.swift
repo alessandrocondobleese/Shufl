@@ -93,6 +93,26 @@ struct CardBadgePill: View {
     }
 }
 
+struct CompactMenuButtonLabel: View {
+    let title: String
+    var tint: Color = .accentColor
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .foregroundStyle(tint)
+        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
 struct CardQuickStatsRow: View {
     let card: Card
 

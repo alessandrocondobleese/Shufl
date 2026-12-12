@@ -54,20 +54,34 @@ struct HandSimulatorView: View {
     }
 
     private var controlsBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Button {
                 simulator.load(entries: resolvedMain)
             } label: {
-                Label("New Hand", systemImage: "shuffle")
-                    .font(.subheadline.weight(.semibold))
+                VStack(spacing: 4) {
+                    Image(systemName: "shuffle")
+                        .font(.subheadline.weight(.semibold))
+                    Text("New Hand")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
             }
             .buttonStyle(.borderedProminent)
 
             Button {
                 simulator.performMulligan()
             } label: {
-                Label("Mulligan", systemImage: "arrow.uturn.backward")
-                    .font(.subheadline.weight(.semibold))
+                VStack(spacing: 4) {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Mulligan")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
             }
             .buttonStyle(.bordered)
             .disabled(!simulator.canMulligan)
@@ -75,13 +89,18 @@ struct HandSimulatorView: View {
             Button {
                 simulator.drawNextCard()
             } label: {
-                Label("Draw", systemImage: "plus.rectangle.on.rectangle")
-                    .font(.subheadline.weight(.semibold))
+                VStack(spacing: 4) {
+                    Image(systemName: "plus.rectangle.on.rectangle")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Draw")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
             }
             .buttonStyle(.bordered)
             .disabled(!simulator.canDraw)
-
-            Spacer()
         }
     }
 
@@ -231,7 +250,7 @@ struct HandSimulatorView: View {
 
     private var remainingOddsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Live Next-Draw Odds (\(simulator.library.count) cards left)")
+            Text("Next Draw Chances (\(simulator.library.count) cards left)")
                 .font(.headline)
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 95), spacing: 8)], spacing: 8) {

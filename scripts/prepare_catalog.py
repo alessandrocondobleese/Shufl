@@ -34,6 +34,7 @@ KNOWN_KEYWORDS = {
 
 KEYWORD_PATTERN = re.compile(r"<([A-Za-z][A-Za-z\- ]+?)(?:\s+(\d+))?>")
 BRACKET_NAME_PATTERN = re.compile(r"\[([^\]]+)\]")
+PAREN_TRAIT_PATTERN = re.compile(r"\(([^()]+)\)")
 TOKEN_DEPLOY_PATTERN = re.compile(r"\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)\s*Unit tokens?", re.IGNORECASE)
 
 
@@ -126,6 +127,17 @@ def extract_token_codes(raw: dict, token_by_name: dict[str, list[str]]) -> list[
     return codes
 
 
+def extract_referenced_traits(raw: dict, known_traits: set[str]) -> list[str]:
+    seen: list[str] = []
+    for effect in raw.get("effect") or []:
+        desc = effect.get("description") or ""
+        for match in PAREN_TRAIT_PATTERN.finditer(desc):
+            candidate = match.group(1).strip()
+            if candidate in known_traits and candidate not in seen:
+                seen.append(candidate)
+    return seen
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Prepare Shufl canonical card catalog and image bundle.")
     parser.add_argument("--input-json", default="transformed_cards.json")
@@ -149,9 +161,13 @@ def main() -> int:
     with input_json.open("r", encoding="utf-8") as f:
         raw_cards: list[dict] = json.load(f)
 
-    # First pass: index UNIT TOKEN cards by normalized name so effects can link to token codes.
+    # First pass: index UNIT TOKEN cards by normalized name and collect all known traits.
     token_by_name: dict[str, list[str]] = {}
+    known_traits: set[str] = set()
     for raw in raw_cards:
+        for tr in raw.get("trait") or []:
+            if tr and tr.strip():
+                known_traits.add(tr.strip())
         if "UNIT TOKEN" in (raw.get("types") or []):
             key = normalize_key(raw["name"])
             token_by_name.setdefault(key, []).append(raw["card_code"])
@@ -200,6 +216,7 @@ def main() -> int:
         unknown_keywords.update(unk_kw)
         pilot_name = extract_pilot_name(raw)
         token_codes = extract_token_codes(raw, token_by_name)
+        referenced_traits = extract_referenced_traits(raw, known_traits)
 
         # Sort raw variants so base rarities (C, U, R, LR) always precede alt-arts (+, ++, P).
         raw_variants = sorted(
@@ -261,6 +278,7 @@ def main() -> int:
                 "hasBurst": has_burst,
                 "keywords": keywords,
                 "tokenCodes": token_codes,
+                "referencedTraits": referenced_traits,
                 "effects": effects,
                 "variants": variants,
             }

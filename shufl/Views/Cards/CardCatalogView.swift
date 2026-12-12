@@ -1,0 +1,305 @@
+import SwiftData
+import SwiftUI
+
+struct CardCatalogView: View {
+    @Environment(CardCatalog.self) private var catalog
+
+    @State private var filter = CardFilter()
+    @State private var displayedCards: [Card] = []
+    @State private var lastSearchText = ""
+    @State private var isGridView = true
+    @State private var showingFilters = false
+    @State private var selectedCard: Card?
+
+    private let gridColumns = [
+        GridItem(.adaptive(minimum: 112, maximum: 156), spacing: 10)
+    ]
+
+    var body: some View {
+        Group {
+            if let error = catalog.loadError {
+                ContentUnavailableView(
+                    "Catalog Unavailable",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(error)
+                )
+            } else {
+                VStack(spacing: 0) {
+                    pinnedSearchBar
+                    quickFilterBar
+                    Divider()
+                    if displayedCards.isEmpty {
+                        ContentUnavailableView(
+                            "No Matching Cards",
+                            systemImage: "magnifyingglass",
+                            description: Text("Try clearing a filter or adjusting your search query.")
+                        )
+                    } else if isGridView {
+                        cardGrid
+                    } else {
+                        cardList
+                    }
+                }
+            }
+        }
+        .navigationTitle("Cards")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Sort By", selection: $filter.sortOrder) {
+                        ForEach(CardSortOrder.allCases) { order in
+                            Text(order.rawValue).tag(order)
+                        }
+                    }
+                } label: {
+                    Label("Sort", systemImage: "arrow.up.arrow.down")
+                }
+
+                Button {
+                    isGridView.toggle()
+                } label: {
+                    Label(isGridView ? "List View" : "Grid View", systemImage: isGridView ? "list.bullet" : "square.grid.3x3")
+                }
+            }
+        }
+        .task(id: filter) {
+            let searchChanged = filter.searchText != lastSearchText
+            lastSearchText = filter.searchText
+            if searchChanged && !filter.searchText.isEmpty {
+                try? await Task.sleep(for: .milliseconds(120))
+                if Task.isCancelled { return }
+            }
+            displayedCards = catalog.filtered(with: filter)
+        }
+        .onAppear {
+            if displayedCards.isEmpty {
+                displayedCards = catalog.filtered(with: filter)
+            }
+        }
+        .sheet(isPresented: $showingFilters) {
+            CardFilterSheet(filter: $filter)
+        }
+        .sheet(item: $selectedCard) { card in
+            CardDetailSheet(card: card)
+        }
+    }
+
+    private var pinnedSearchBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("Search name, code, trait, pilot, effect...", text: $filter.searchText)
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                if !filter.searchText.isEmpty {
+                    Button {
+                        filter.searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(.quaternary.opacity(0.65), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+            Button {
+                showingFilters = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    if filter.activeFilterCount > 0 {
+                        Text("\(filter.activeFilterCount)")
+                            .font(.caption.weight(.bold).monospacedDigit())
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(filter.isActive ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.12))
+                )
+                .foregroundStyle(filter.isActive ? Color.accentColor : Color.primary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+    }
+
+    private var quickFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Text("\(displayedCards.count) cards")
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+
+                Divider()
+                    .frame(height: 16)
+
+                ForEach(GundamColor.allCases) { color in
+                    let isSelected = filter.colors.contains(color)
+                    Button {
+                        if isSelected {
+                            filter.colors.remove(color)
+                        } else {
+                            filter.colors.insert(color)
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(color.swiftUIColor)
+                                .overlay(Circle().strokeBorder(.primary.opacity(0.25), lineWidth: 0.75))
+                                .frame(width: 10, height: 10)
+                            Text(color.rawValue)
+                                .font(.caption.weight(.medium))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule()
+                                .fill(isSelected ? color.swiftUIColor.opacity(0.22) : Color.secondary.opacity(0.1))
+                        )
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(isSelected ? color.swiftUIColor : .clear, lineWidth: 1.2)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    filter.onlyBurst.toggle()
+                } label: {
+                    Text("Burst")
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule()
+                                .fill(filter.onlyBurst ? Color.pink.opacity(0.22) : Color.secondary.opacity(0.1))
+                        )
+                        .foregroundStyle(filter.onlyBurst ? .pink : .primary)
+                }
+                .buttonStyle(.plain)
+
+                if filter.isActive {
+                    Button {
+                        filter.clearFilters(keepSectionScope: false)
+                    } label: {
+                        Label("Clear", systemImage: "xmark.circle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.red)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+        }
+    }
+
+    private var cardGrid: some View {
+        ScrollView {
+            LazyVGrid(columns: gridColumns, spacing: 12) {
+                ForEach(displayedCards) { card in
+                    Button {
+                        selectedCard = card
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ZStack(alignment: .topTrailing) {
+                                CardArtworkView(
+                                    imageName: card.defaultVariant.imageName,
+                                    size: .thumbnail,
+                                    cornerRadius: 8
+                                )
+                                if card.variants.count > 1 {
+                                    Text("+\(card.variants.count - 1)")
+                                        .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 2)
+                                        .background(.ultraThinMaterial, in: Capsule())
+                                        .padding(4)
+                                }
+                            }
+                            Text(card.name)
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .foregroundStyle(.primary)
+                            HStack(spacing: 4) {
+                                Text(card.code)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                                Spacer(minLength: 2)
+                                Text("L\(card.level)·C\(card.cost)")
+                                    .font(.caption2.weight(.medium).monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(12)
+        }
+    }
+
+    private var cardList: some View {
+        List(displayedCards) { card in
+            Button {
+                selectedCard = card
+            } label: {
+                HStack(spacing: 12) {
+                    CardArtworkView(
+                        imageName: card.defaultVariant.imageName,
+                        size: .thumbnail,
+                        cornerRadius: 6
+                    )
+                    .frame(width: 44)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(card.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Spacer()
+                            Text(card.code)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                        HStack(spacing: 6) {
+                            Text(card.typeDisplayLabel)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            if let pilotName = card.pilotName, card.isDualPilotCommand {
+                                Text("[\(pilotName)]")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                        CardQuickStatsRow(card: card)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .listStyle(.plain)
+    }
+}
+
+#Preview {
+    NavigationStack {
+        CardCatalogView()
+    }
+    .environment(CardCatalog())
+    .environment(CardImageLoader())
+    .modelContainer(for: [Deck.self, DeckEntry.self, DeckSnapshot.self, MatchSession.self, MatchRecord.self], inMemory: true)
+}

@@ -1,18 +1,18 @@
-//
-//  shuflApp.swift
-//  shufl
-//
-//  Created by Daniel Alessandro Aguilar Chombo on 11/12/26.
-//
-
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 @main
 struct shuflApp: App {
+    @State private var catalog = CardCatalog()
+    @State private var imageLoader = CardImageLoader()
+
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
-            Item.self,
+            Deck.self,
+            DeckEntry.self,
+            DeckSnapshot.self,
+            MatchSession.self,
+            MatchRecord.self,
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
@@ -25,7 +25,9 @@ struct shuflApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootTabView()
+                .environment(catalog)
+                .environment(imageLoader)
         }
         .modelContainer(sharedModelContainer)
     }

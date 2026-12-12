@@ -1,0 +1,987 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "—" : {
+
+    },
+    "· %@" : {
+
+    },
+    "· %lld Main" : {
+
+    },
+    "· %lld Res" : {
+
+    },
+    "· Mulligan" : {
+
+    },
+    "(%lld games)" : {
+
+    },
+    "[%@]" : {
+
+    },
+    "#%lld" : {
+
+    },
+    "%" : {
+
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ · AP %lld / HP %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · AP %2$lld / HP %3$lld"
+          }
+        }
+      }
+    },
+    "%@ (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "%@ (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$lld)"
+          }
+        }
+      }
+    },
+    "%@ (v%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (v%2$lld)"
+          }
+        }
+      }
+    },
+    "%@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "%@ + %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ + %2$@"
+          }
+        }
+      }
+    },
+    "%@ covered" : {
+
+    },
+    "%@ Curve" : {
+
+    },
+    "%@ v%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ v%2$lld"
+          }
+        }
+      }
+    },
+    "%@: %lld (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$lld (%3$@)"
+          }
+        }
+      }
+    },
+    "%lld" : {
+
+    },
+    "%lld (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld (%2$@)"
+          }
+        }
+      }
+    },
+    "%lld → %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld → %2$lld"
+          }
+        }
+      }
+    },
+    "%lld cards" : {
+
+    },
+    "%lld Pilot copies" : {
+
+    },
+    "%lld round%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld round%2$@"
+          }
+        }
+      }
+    },
+    "%lld unrecognized line(s)" : {
+
+    },
+    "%lld/%lld copies (%lld unique)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld/%2$lld copies (%3$lld unique)"
+          }
+        }
+      }
+    },
+    "%lld/50" : {
+
+    },
+    "%lld×" : {
+
+    },
+    "%lld× %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld× %2$@"
+          }
+        }
+      }
+    },
+    "%lld× %@ (%lld pilots)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld× %2$@ (%3$lld pilots)"
+          }
+        }
+      }
+    },
+    "+%lld" : {
+
+    },
+    "0 Pilots" : {
+
+    },
+    "6 Shields" : {
+
+    },
+    "6-Shield Burst Probability (%lld Burst cards in deck)" : {
+
+    },
+    "50%" : {
+
+    },
+    "Active Link Ready in Hand!" : {
+
+    },
+    "Add" : {
+
+    },
+    "Add a Unit with a Link requirement to compute Unit + Pilot combo probabilities." : {
+
+    },
+    "Add Cards" : {
+
+    },
+    "Add cards to %@ first to pick a cover card." : {
+
+    },
+    "Add cards to your Main Deck to test opening hands, mulligans, and 6-Shield Burst setups." : {
+
+    },
+    "Add cards to your Main Deck to unlock curves, Link synergies, Burst odds, and hypergeometric probabilities." : {
+
+    },
+    "Add Round" : {
+
+    },
+    "Add rounds to track your tournament or locals run." : {
+
+    },
+    "Add to %@" : {
+
+    },
+    "Add to Deck" : {
+
+    },
+    "Advanced Filters" : {
+
+    },
+    "All alt-art variants of %@ share the 4-copy deck limit. Adjust quantities per artwork below." : {
+
+    },
+    "All Cards" : {
+
+    },
+    "All Contexts" : {
+
+    },
+    "All Decks" : {
+
+    },
+    "Any Color" : {
+
+    },
+    "Any Keyword" : {
+
+    },
+    "Any Trait" : {
+
+    },
+    "Any Trigger" : {
+
+    },
+    "Any Type" : {
+
+    },
+    "AP %lld / HP %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "AP %1$lld / HP %2$lld"
+          }
+        }
+      }
+    },
+    "Archetype / Deck (e.g. Freedom Control)" : {
+
+    },
+    "Artwork Variants" : {
+
+    },
+    "Artwork Variants (%lld) — Tap to preview" : {
+
+    },
+    "At least %lld cop%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "At least %1$lld cop%2$@"
+          }
+        }
+      }
+    },
+    "Auto" : {
+
+    },
+    "Available Artwork Variants" : {
+
+    },
+    "Burst" : {
+
+    },
+    "BURST" : {
+
+    },
+    "Burst, Triggers & Keywords" : {
+
+    },
+    "C%lld" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Card Type" : {
+
+    },
+    "Card Types" : {
+
+    },
+    "Cards" : {
+
+    },
+    "Catalog Unavailable" : {
+
+    },
+    "Change Cover Art" : {
+
+    },
+    "Change notes (optional)" : {
+
+    },
+    "Choose Deck Cover" : {
+
+    },
+    "Clear" : {
+
+    },
+    "Color" : {
+
+    },
+    "Colors" : {
+
+    },
+    "Compare against Current Draft" : {
+
+    },
+    "Compare Changes" : {
+
+    },
+    "Compatible Pilots in Catalog (%lld)" : {
+
+    },
+    "Context" : {
+
+    },
+    "Cost" : {
+
+    },
+    "Cost Op" : {
+
+    },
+    "Cost Val" : {
+
+    },
+    "Count" : {
+
+    },
+    "Create" : {
+
+    },
+    "Create a Deck First" : {
+
+    },
+    "Create a Gundam TCG deck from scratch or import a list from your clipboard." : {
+
+    },
+    "Current Deck Cover" : {
+
+    },
+    "Current draft matches latest snapshot (v%lld)" : {
+
+    },
+    "Curve" : {
+
+    },
+    "Custom" : {
+
+    },
+    "Deck" : {
+
+    },
+    "Deck & Result" : {
+
+    },
+    "Deck Colors" : {
+
+    },
+    "Deck Composition" : {
+
+    },
+    "Deck List Text" : {
+
+    },
+    "Deck Name" : {
+
+    },
+    "Deck Section" : {
+
+    },
+    "Deck Version: v%lld" : {
+
+    },
+    "Decks" : {
+
+    },
+    "Delete" : {
+
+    },
+    "Delete Deck" : {
+
+    },
+    "Delete Match" : {
+
+    },
+    "Deployed by Main Deck" : {
+
+    },
+    "Details & Artwork" : {
+
+    },
+    "Done" : {
+
+    },
+    "Draw" : {
+
+    },
+    "Dual Pilot / Command Only" : {
+
+    },
+    "Duplicate" : {
+
+    },
+    "Effects" : {
+
+    },
+    "Enter a name for your Gundam TCG deck." : {
+
+    },
+    "Export List to Clipboard" : {
+
+    },
+    "Face Down" : {
+
+    },
+    "Filter Cards" : {
+
+    },
+    "From" : {
+
+    },
+    "Game" : {
+
+    },
+    "Generated Unit Tokens" : {
+
+    },
+    "Going 1st (vs Going 2nd draw offset)" : {
+
+    },
+    "Grid View" : {
+
+    },
+    "Group" : {
+
+    },
+    "Group By" : {
+
+    },
+    "Group by %@" : {
+
+    },
+    "Hand (%lld)" : {
+
+    },
+    "Hand (5)" : {
+
+    },
+    "Has Burst" : {
+
+    },
+    "Has Link Requirement" : {
+
+    },
+    "Hypergeometric Probability Calculator" : {
+
+    },
+    "Import" : {
+
+    },
+    "Import Deck" : {
+
+    },
+    "Import List" : {
+
+    },
+    "In %@" : {
+
+    },
+    "In Your Decks" : {
+
+    },
+    "Includes %lld dual Pilot/Command cards (Effective Pilots: %lld, Commands: %lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Includes %1$lld dual Pilot/Command cards (Effective Pilots: %2$lld, Commands: %3$lld)"
+          }
+        }
+      }
+    },
+    "Key / MVP Card" : {
+
+    },
+    "Key / MVP Cards" : {
+
+    },
+    "Keywords" : {
+
+    },
+    "L%lld·C%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "L%1$lld·C%2$lld"
+          }
+        }
+      }
+    },
+    "Level" : {
+
+    },
+    "Level Op" : {
+
+    },
+    "Level Val" : {
+
+    },
+    "Link Requirement" : {
+
+    },
+    "Link Synergy Analyzer" : {
+
+    },
+    "Link Unit" : {
+
+    },
+    "List View" : {
+
+    },
+    "Live Next-Draw Odds (%lld cards left)" : {
+
+    },
+    "Location / Store (optional)" : {
+
+    },
+    "Log First Match" : {
+
+    },
+    "Log Match" : {
+
+    },
+    "Log matches to populate matchup records." : {
+
+    },
+    "Log your games with %@ to track winrates by version, turn order, and opponent matchups." : {
+
+    },
+    "Lv.%lld" : {
+
+    },
+    "Lv.%lld · C%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Lv.%1$lld · C%2$lld"
+          }
+        }
+      }
+    },
+    "Lv.%lld · C%lld · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Lv.%1$lld · C%2$lld · %3$@"
+          }
+        }
+      }
+    },
+    "Main (%lld)" : {
+
+    },
+    "Main Deck Cards" : {
+
+    },
+    "Match History (%lld)" : {
+
+    },
+    "Matched Unique Cards" : {
+
+    },
+    "Matches" : {
+
+    },
+    "Matches are tracked per deck. Create a deck in the Decks tab to start logging games." : {
+
+    },
+    "Matching Pool:" : {
+
+    },
+    "Matchup Matrix" : {
+
+    },
+    "More" : {
+
+    },
+    "Mulligan" : {
+
+    },
+    "MVP: %@" : {
+
+    },
+    "Name (e.g. Friday Locals)" : {
+
+    },
+    "New Deck" : {
+
+    },
+    "New Hand" : {
+
+    },
+    "New Session / Tournament" : {
+
+    },
+    "No %@ Cards" : {
+
+    },
+    "No card differences between selected builds." : {
+
+    },
+    "No Cards in Deck" : {
+
+    },
+    "No cards in your Main Deck match all active criteria." : {
+
+    },
+    "No Decks Yet" : {
+
+    },
+    "No Main Deck Cards" : {
+
+    },
+    "No Matches For Filter" : {
+
+    },
+    "No Matches For This Deck" : {
+
+    },
+    "No Matches Logged" : {
+
+    },
+    "No Matching Cards" : {
+
+    },
+    "No Rounds Logged" : {
+
+    },
+    "No Units with Link requirements in your Main Deck yet." : {
+
+    },
+    "None" : {
+
+    },
+    "None (Standalone)" : {
+
+    },
+    "Not used in any deck yet." : {
+
+    },
+    "Notes (misplays, key turns, tech cards...)" : {
+
+    },
+    "Opening 5 Combo: %@" : {
+
+    },
+    "Opponent Colors (up to 2)" : {
+
+    },
+    "Opponent Matchup" : {
+
+    },
+    "Parse Preview" : {
+
+    },
+    "Paste" : {
+
+    },
+    "Paste card list (e.g. `4 GD01-001 Gundam`)" : {
+
+    },
+    "Peek Shields" : {
+
+    },
+    "Performance by Deck Version" : {
+
+    },
+    "Pilot Identity: %@" : {
+
+    },
+    "Pilots Without Matching Link Units" : {
+
+    },
+    "Probability" : {
+
+    },
+    "Quick Details (Optional)" : {
+
+    },
+    "Quick Presets" : {
+
+    },
+    "R%lld" : {
+
+    },
+    "Recent Matches (%lld)" : {
+
+    },
+    "Remove from Deck" : {
+
+    },
+    "Rename Deck" : {
+
+    },
+    "Requires: %@" : {
+
+    },
+    "Res (%lld)" : {
+
+    },
+    "Reset" : {
+
+    },
+    "Resource Cards" : {
+
+    },
+    "Rounds (%lld)" : {
+
+    },
+    "S%lld" : {
+
+    },
+    "Save" : {
+
+    },
+    "Save New Version Snapshot" : {
+
+    },
+    "Save Snapshot v%lld" : {
+
+    },
+    "Search %@..." : {
+
+    },
+    "Search name, code, trait, pilot, effect..." : {
+
+    },
+    "Search traits (e.g. Zeon, Newtype)..." : {
+
+    },
+    "Section" : {
+
+    },
+    "Select 1 or more cards (%lld/%lld copies)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Select 1 or more cards (%1$lld/%2$lld copies)"
+          }
+        }
+      }
+    },
+    "Selected art: %@ · Total %@: %lld%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Selected art: %1$@ · Total %2$@: %3$lld%4$@"
+          }
+        }
+      }
+    },
+    "Session / Event" : {
+
+    },
+    "Sessions & Tournaments" : {
+
+    },
+    "Set" : {
+
+    },
+    "Set as Deck Cover" : {
+
+    },
+    "Shield" : {
+
+    },
+    "Show All Alt-Art Variants" : {
+
+    },
+    "Sort" : {
+
+    },
+    "Sort By" : {
+
+    },
+    "Split Copies by Variant" : {
+
+    },
+    "Suggested Unit Tokens" : {
+
+    },
+    "T%lld (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "T%1$lld (%2$lld)"
+          }
+        }
+      }
+    },
+    "Tap a card for details" : {
+
+    },
+    "Tap Add Cards to browse and add cards to %@." : {
+
+    },
+    "Target Mode" : {
+
+    },
+    "To" : {
+
+    },
+    "Tokens (%lld)" : {
+
+    },
+    "Took Mulligan" : {
+
+    },
+    "Top Traits" : {
+
+    },
+    "Total %@ in %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Total %1$@ in %2$@"
+          }
+        }
+      }
+    },
+    "Track your Gundam TCG games in seconds to uncover winrates, Going 1st vs 2nd splits, and matchup trends." : {
+
+    },
+    "Traits" : {
+
+    },
+    "Triggers" : {
+
+    },
+    "Try clearing a filter or adjusting your search query." : {
+
+    },
+    "Try selecting All Decks or All Contexts." : {
+
+    },
+    "Turn" : {
+
+    },
+    "Turn Order" : {
+
+    },
+    "Turn Order & Mulligan Splits" : {
+
+    },
+    "Type" : {
+
+    },
+    "Unit Zones" : {
+
+    },
+    "Unsaved changes vs v%lld: +%lld / -%lld cards" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unsaved changes vs v%1$lld: +%2$lld / -%3$lld cards"
+          }
+        }
+      }
+    },
+    "Use %@ Artwork for All %lld×" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Use %1$@ Artwork for All %2$lld×"
+          }
+        }
+      }
+    },
+    "Use the + button on any card in the browser on the right to add it." : {
+
+    },
+    "v%lld" : {
+
+    },
+    "Version History" : {
+
+    },
+    "Version label (e.g. Locals #3, Post-GD06)" : {
+
+    },
+    "Versions & Diff" : {
+
+    },
+    "Versions & Diff (v%lld)" : {
+
+    },
+    "Visible" : {
+
+    },
+    "vs %@" : {
+
+    },
+    "Win Rate" : {
+
+    },
+    "Win Rate Trend" : {
+
+    },
+    "With Mulligan: %@" : {
+
+    },
+    "Workspace Section" : {
+
+    },
+    "Zone & Mechanics" : {
+
+    }
+  },
+  "version" : "1.0"
+}

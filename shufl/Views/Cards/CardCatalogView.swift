@@ -252,7 +252,7 @@ struct CardCatalogView: View {
                             ZStack(alignment: .topTrailing) {
                                 CardArtworkView(
                                     imageName: card.defaultVariant.imageName,
-                                    size: .thumbnail,
+                                    size: .medium,
                                     cornerRadius: 8
                                 )
                                 if card.variants.count > 1 {

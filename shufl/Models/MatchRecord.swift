@@ -15,8 +15,18 @@ final class MatchRecord {
     var keyCardCode: String?
     var turnCount: Int?
     var decidingFactorRawValue: String?
+    var isRulesDispute: Bool = false
+    var rulesDisputeReason: String = ""
     var notes: String = ""
     var playedAt: Date = Date()
+
+    static let rulesDisputePresets: [String] = [
+        "Non-Burst Shield to Hand",
+        "Illegal Link / Level",
+        "Extra Draw / Resource",
+        "Misruled Card Effect",
+        "Suspected Cheat",
+    ]
 
     var deck: Deck?
     var session: MatchSession?
@@ -34,6 +44,8 @@ final class MatchRecord {
         keyCardCode: String? = nil,
         turnCount: Int? = nil,
         decidingFactor: MatchDecidingFactor? = nil,
+        isRulesDispute: Bool = false,
+        rulesDisputeReason: String = "",
         notes: String = "",
         playedAt: Date = Date(),
         session: MatchSession? = nil
@@ -51,6 +63,8 @@ final class MatchRecord {
         self.keyCardCode = keyCardCode
         self.turnCount = turnCount
         self.decidingFactorRawValue = decidingFactor?.rawValue
+        self.isRulesDispute = isRulesDispute
+        self.rulesDisputeReason = rulesDisputeReason
         self.notes = notes
         self.playedAt = playedAt
         self.session = session
@@ -109,7 +123,8 @@ final class MatchRecord {
             didMulligan: didMulligan,
             context: context,
             keyCardCode: keyCardCode,
-            playedAt: playedAt
+            playedAt: playedAt,
+            isRulesDispute: isRulesDispute
         )
     }
 

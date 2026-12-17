@@ -247,6 +247,16 @@
     "%lld in deck" : {
 
     },
+    "%lld irregular game%@ excluded from stats" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld irregular game%2$@ excluded from stats"
+          }
+        }
+      }
+    },
     "%lld left" : {
 
     },
@@ -376,9 +386,6 @@
     "+5 min" : {
 
     },
-    "0" : {
-
-    },
     "0 HP" : {
 
     },
@@ -465,6 +472,16 @@
     },
     "Advanced Filters" : {
 
+    },
+    "All %lld match%@ in this filter are flagged as irregular and excluded from stats." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "All %1$lld match%2$@ in this filter are flagged as irregular and excluded from stats."
+          }
+        }
+      }
     },
     "All %lld trapped in Shields: %@" : {
       "localizations" : {
@@ -678,6 +695,9 @@
     "Clear search text" : {
 
     },
+    "Close" : {
+
+    },
     "Color" : {
 
     },
@@ -717,7 +737,13 @@
     "Context" : {
 
     },
+    "Copy Code & Name" : {
+
+    },
     "Copy Deck List" : {
+
+    },
+    "Copy Image" : {
 
     },
     "Cost" : {
@@ -940,6 +966,9 @@
     "EX Base (3 HP)" : {
 
     },
+    "Exclude" : {
+
+    },
     "Explain %@" : {
 
     },
@@ -959,6 +988,9 @@
 
     },
     "Finish Match" : {
+
+    },
+    "Flagged games stay in your match history and sessions, but are excluded from deck win-rate stats by default." : {
 
     },
     "From" : {
@@ -1042,8 +1074,24 @@
     "In Your Decks" : {
 
     },
+    "Include" : {
+
+    },
+    "Include Irregular Games" : {
+
+    },
     "Include Opening Mulligan in Curve" : {
 
+    },
+    "Including %lld irregular game%@ in stats" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Including %1$lld irregular game%2$@ in stats"
+          }
+        }
+      }
     },
     "Increase Base HP by 1" : {
 
@@ -1349,6 +1397,9 @@
     "On-Device AI" : {
 
     },
+    "Only Irregular Games in View" : {
+
+    },
     "Opening 5 (w/ Mull): %@" : {
 
     },
@@ -1534,6 +1585,12 @@
     "Rounds (%lld)" : {
 
     },
+    "Rules Error / Irregular Game" : {
+
+    },
+    "Rules Issue" : {
+
+    },
     "S%lld" : {
 
     },
@@ -1600,6 +1657,9 @@
 
     },
     "Set as Deck Cover" : {
+
+    },
+    "Share" : {
 
     },
     "Share Deck List" : {
@@ -1835,6 +1895,9 @@
 
     },
     "Watched Cards" : {
+
+    },
+    "What happened? (optional)" : {
 
     },
     "What You Can Play Each Turn" : {

@@ -44,9 +44,32 @@ nonisolated struct CardVariant: Codable, Hashable, Sendable, Identifiable {
     let id: String
     let rarity: String
     let imageName: String
+    let label: String?
+    let sourceURL: String?
+
+    init(
+        id: String,
+        rarity: String,
+        imageName: String,
+        label: String? = nil,
+        sourceURL: String? = nil
+    ) {
+        self.id = id
+        self.rarity = rarity
+        self.imageName = imageName
+        self.label = label
+        self.sourceURL = sourceURL
+    }
 
     var displayRarity: String {
         rarity.isEmpty ? "Standard" : rarity
+    }
+
+    var displayLabel: String {
+        if let label, !label.isEmpty {
+            return "\(displayRarity) · \(label)"
+        }
+        return displayRarity
     }
 }
 

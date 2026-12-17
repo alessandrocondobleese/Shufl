@@ -403,7 +403,7 @@ private struct SuggestedTokenCard: View {
             Button(action: onInspect) {
                 CardArtworkView(
                     imageName: token.defaultVariant.imageName,
-                    size: .thumbnail,
+                    size: .medium,
                     cornerRadius: 7
                 )
             }
@@ -777,7 +777,7 @@ struct DeckCardBrowserPane: View {
                                     ZStack(alignment: .topTrailing) {
                                         CardArtworkView(
                                             imageName: card.defaultVariant.imageName,
-                                            size: .thumbnail,
+                                            size: .medium,
                                             cornerRadius: 8
                                         )
                                         if card.variants.count > 1 {

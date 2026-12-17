@@ -228,7 +228,8 @@ struct SoloCopilotView: View {
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
+        .frame(minHeight: 44)
         .background(.bar)
     }
 
@@ -269,106 +270,113 @@ struct SoloCopilotView: View {
                     .foregroundStyle(.secondary)
             }
 
-            HStack(spacing: 8) {
-                compactCounterBox(
-                    title: "Shields",
-                    value: "\(opp.shields)",
-                    tint: .red,
-                    minusLabel: "Decrease opponent shields",
-                    plusLabel: "Increase opponent shields",
-                    onMinus: { liveMatch.adjustShields(forYou: false, delta: -1); hapticCounter += 1 },
-                    onPlus: { liveMatch.adjustShields(forYou: false, delta: 1); hapticCounter += 1 }
-                )
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    compactCounterBox(
+                        title: "Shields",
+                        value: "\(opp.shields)",
+                        tint: .red,
+                        minusLabel: "Decrease opponent shields",
+                        plusLabel: "Increase opponent shields",
+                        onMinus: { liveMatch.adjustShields(forYou: false, delta: -1); hapticCounter += 1 },
+                        onPlus: { liveMatch.adjustShields(forYou: false, delta: 1); hapticCounter += 1 }
+                    )
 
-                // Opponent Base with full preset menu
-                VStack(spacing: 4) {
-                    Menu {
-                        Button("EX Base (3 HP)") {
-                            liveMatch.deployBase(forYou: false, name: PlayerBoardState.exBaseName, hp: 3)
-                            hapticCounter += 1
-                        }
-                        ForEach([2, 4, 5, 6, 7], id: \.self) { hp in
-                            Button("Base (\(hp) HP)") {
-                                liveMatch.deployBase(forYou: false, name: "Base", hp: hp)
+                    // Opponent Base with full preset menu
+                    VStack(spacing: 4) {
+                        Menu {
+                            Button("EX Base (3 HP)") {
+                                liveMatch.deployBase(forYou: false, name: PlayerBoardState.exBaseName, hp: 3)
                                 hapticCounter += 1
                             }
-                        }
-                        Divider()
-                        Button("No Base (Broken)", role: .destructive) {
-                            liveMatch.breakBase(forYou: false)
-                            hapticCounter += 1
-                        }
-                    } label: {
-                        HStack(spacing: 3) {
-                            Text(opp.baseName ?? "No Base")
-                                .font(.caption2.weight(.medium))
-                                .lineLimit(1)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.caption2)
-                        }
-                        .foregroundStyle(.teal)
-                    }
-
-                    HStack(spacing: 6) {
-                        Button {
-                            liveMatch.adjustBaseHP(forYou: false, delta: -1)
-                            hapticCounter += 1
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .font(.body)
-                                .frame(width: 28, height: 28)
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Decrease opponent Base HP")
-
-                        Text(opp.hasActiveBase ? "\(opp.baseHP)" : "0")
-                            .font(.subheadline.weight(.bold).monospacedDigit())
-                            .contentTransition(.numericText())
-                            .foregroundStyle(.teal)
-                            .frame(minWidth: 18)
-
-                        Button {
-                            if opp.hasActiveBase {
-                                liveMatch.adjustBaseHP(forYou: false, delta: 1)
-                            } else {
-                                liveMatch.deployBase(forYou: false, name: PlayerBoardState.exBaseName, hp: 3)
+                            ForEach([2, 4, 5, 6, 7], id: \.self) { hp in
+                                Button("Base (\(hp) HP)") {
+                                    liveMatch.deployBase(forYou: false, name: "Base", hp: hp)
+                                    hapticCounter += 1
+                                }
                             }
-                            hapticCounter += 1
+                            Divider()
+                            Button("No Base (Broken)", role: .destructive) {
+                                liveMatch.breakBase(forYou: false)
+                                hapticCounter += 1
+                            }
                         } label: {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.body)
-                                .frame(width: 28, height: 28)
-                                .foregroundStyle(.teal)
+                            HStack(spacing: 3) {
+                                Text(opp.baseName ?? "No Base")
+                                    .font(.caption2.weight(.medium))
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption2)
+                            }
+                            .foregroundStyle(.teal)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Increase opponent Base HP")
+
+                        HStack(spacing: 6) {
+                            Button {
+                                liveMatch.adjustBaseHP(forYou: false, delta: -1)
+                                hapticCounter += 1
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .font(.body)
+                                    .frame(width: 28, height: 28)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Decrease opponent Base HP")
+
+                            Text(opp.hasActiveBase ? "\(opp.baseHP) HP" : "0 HP")
+                                .font(.subheadline.weight(.bold).monospacedDigit())
+                                .contentTransition(.numericText())
+                                .foregroundStyle(.teal)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .frame(minWidth: 34)
+                                .layoutPriority(1)
+
+                            Button {
+                                if opp.hasActiveBase {
+                                    liveMatch.adjustBaseHP(forYou: false, delta: 1)
+                                } else {
+                                    liveMatch.deployBase(forYou: false, name: PlayerBoardState.exBaseName, hp: 3)
+                                }
+                                hapticCounter += 1
+                            } label: {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.body)
+                                    .frame(width: 28, height: 28)
+                                    .foregroundStyle(.teal)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Increase opponent Base HP")
+                        }
                     }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 6)
+                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-                .padding(.horizontal, 4)
-                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                compactCounterBox(
-                    title: "Res",
-                    value: "\(opp.resources)",
-                    tint: .green,
-                    minusLabel: "Decrease opponent resources",
-                    plusLabel: "Increase opponent resources",
-                    onMinus: { liveMatch.adjustResources(forYou: false, delta: -1); hapticCounter += 1 },
-                    onPlus: { liveMatch.adjustResources(forYou: false, delta: 1); hapticCounter += 1 }
-                )
+                HStack(spacing: 8) {
+                    compactCounterBox(
+                        title: "Resources",
+                        value: "\(opp.resources)",
+                        tint: .green,
+                        minusLabel: "Decrease opponent resources",
+                        plusLabel: "Increase opponent resources",
+                        onMinus: { liveMatch.adjustResources(forYou: false, delta: -1); hapticCounter += 1 },
+                        onPlus: { liveMatch.adjustResources(forYou: false, delta: 1); hapticCounter += 1 }
+                    )
 
-                compactCounterBox(
-                    title: "EX",
-                    value: "\(opp.exResources)",
-                    tint: .orange,
-                    minusLabel: "Decrease opponent EX resources",
-                    plusLabel: "Increase opponent EX resources",
-                    onMinus: { liveMatch.adjustEXResources(forYou: false, delta: -1); hapticCounter += 1 },
-                    onPlus: { liveMatch.adjustEXResources(forYou: false, delta: 1); hapticCounter += 1 }
-                )
+                    compactCounterBox(
+                        title: "EX (0–5)",
+                        value: "\(opp.exResources)",
+                        tint: .orange,
+                        minusLabel: "Decrease opponent EX resources",
+                        plusLabel: "Increase opponent EX resources",
+                        onMinus: { liveMatch.adjustEXResources(forYou: false, delta: -1); hapticCounter += 1 },
+                        onPlus: { liveMatch.adjustEXResources(forYou: false, delta: 1); hapticCounter += 1 }
+                    )
+                }
             }
         }
         .padding(12)
@@ -389,7 +397,7 @@ struct SoloCopilotView: View {
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-            HStack(spacing: 4) {
+            HStack(spacing: 2) {
                 Button(action: onMinus) {
                     Image(systemName: "minus.circle.fill")
                         .font(.body)
@@ -404,7 +412,9 @@ struct SoloCopilotView: View {
                     .contentTransition(.numericText())
                     .foregroundStyle(tint)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.75)
+                    .frame(minWidth: 24)
+                    .layoutPriority(1)
 
                 Button(action: onPlus) {
                     Image(systemName: "plus.circle.fill")

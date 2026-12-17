@@ -43,6 +43,37 @@ nonisolated struct MatchRecordSnapshot: Hashable, Sendable, Identifiable {
     let context: MatchContext
     let keyCardCode: String?
     let playedAt: Date
+    let isRulesDispute: Bool
+
+    init(
+        id: UUID,
+        deckID: UUID?,
+        deckName: String,
+        deckVersionNumber: Int,
+        outcome: MatchOutcome,
+        turnOrder: TurnOrder,
+        opponentColors: [GundamColor],
+        opponentArchetype: String,
+        didMulligan: Bool,
+        context: MatchContext,
+        keyCardCode: String?,
+        playedAt: Date,
+        isRulesDispute: Bool = false
+    ) {
+        self.id = id
+        self.deckID = deckID
+        self.deckName = deckName
+        self.deckVersionNumber = deckVersionNumber
+        self.outcome = outcome
+        self.turnOrder = turnOrder
+        self.opponentColors = opponentColors
+        self.opponentArchetype = opponentArchetype
+        self.didMulligan = didMulligan
+        self.context = context
+        self.keyCardCode = keyCardCode
+        self.playedAt = playedAt
+        self.isRulesDispute = isRulesDispute
+    }
 
     var normalizedArchetype: String {
         let trimmed = opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -158,17 +189,20 @@ nonisolated struct MatchAnalyticsReport: Hashable, Sendable {
     let byVersion: [VersionStatRow]
     let trend: [WinRatePoint]
     let keyCards: [KeyCardStatRow]
+    let excludedIrregularCount: Int
 }
 
 nonisolated enum MatchAnalytics {
-    static func analyze(matches: [MatchRecordSnapshot]) -> MatchAnalyticsReport {
-        let chronological = matches.sorted { $0.playedAt < $1.playedAt }
+    static func analyze(matches: [MatchRecordSnapshot], includeIrregular: Bool = false) -> MatchAnalyticsReport {
+        let excludedIrregularCount = includeIrregular ? 0 : matches.filter(\.isRulesDispute).count
+        let eligible = includeIrregular ? matches : matches.filter { !$0.isRulesDispute }
+        let chronological = eligible.sorted { $0.playedAt < $1.playedAt }
 
-        let overall = split(chronological)
-        let goingFirst = split(chronological.filter { $0.turnOrder == .first })
-        let goingSecond = split(chronological.filter { $0.turnOrder == .second })
-        let withMulligan = split(chronological.filter(\.didMulligan))
-        let keptHand = split(chronological.filter { !$0.didMulligan })
+        let overall = split(chronological, includeIrregular: true)
+        let goingFirst = split(chronological.filter { $0.turnOrder == .first }, includeIrregular: true)
+        let goingSecond = split(chronological.filter { $0.turnOrder == .second }, includeIrregular: true)
+        let withMulligan = split(chronological.filter(\.didMulligan), includeIrregular: true)
+        let keptHand = split(chronological.filter { !$0.didMulligan }, includeIrregular: true)
 
         // Streak (from most recent backwards)
         var streak = 0
@@ -190,9 +224,9 @@ nonisolated enum MatchAnalytics {
             return MatchupStatRow(
                 label: displayLabel,
                 colors: representativeColors,
-                record: split(items),
-                goingFirst: split(items.filter { $0.turnOrder == .first }),
-                goingSecond: split(items.filter { $0.turnOrder == .second })
+                record: split(items, includeIrregular: true),
+                goingFirst: split(items.filter { $0.turnOrder == .first }, includeIrregular: true),
+                goingSecond: split(items.filter { $0.turnOrder == .second }, includeIrregular: true)
             )
         }
         .sorted { lhs, rhs in
@@ -210,9 +244,9 @@ nonisolated enum MatchAnalytics {
             return MatchupStatRow(
                 label: label,
                 colors: colors,
-                record: split(items),
-                goingFirst: split(items.filter { $0.turnOrder == .first }),
-                goingSecond: split(items.filter { $0.turnOrder == .second })
+                record: split(items, includeIrregular: true),
+                goingFirst: split(items.filter { $0.turnOrder == .first }, includeIrregular: true),
+                goingSecond: split(items.filter { $0.turnOrder == .second }, includeIrregular: true)
             )
         }
         .sorted { lhs, rhs in
@@ -228,9 +262,9 @@ nonisolated enum MatchAnalytics {
             return DeckRankingRow(
                 deckID: latest.deckID,
                 deckName: latest.deckName,
-                record: split(items),
-                goingFirst: split(items.filter { $0.turnOrder == .first }),
-                goingSecond: split(items.filter { $0.turnOrder == .second }),
+                record: split(items, includeIrregular: true),
+                goingFirst: split(items.filter { $0.turnOrder == .first }, includeIrregular: true),
+                goingSecond: split(items.filter { $0.turnOrder == .second }, includeIrregular: true),
                 lastPlayedAt: latest.playedAt
             )
         }
@@ -247,7 +281,7 @@ nonisolated enum MatchAnalytics {
         // By deck version
         let versionGroups = Dictionary(grouping: chronological, by: \.deckVersionNumber)
         let byVersion = versionGroups.map { version, items in
-            VersionStatRow(versionNumber: version, record: split(items))
+            VersionStatRow(versionNumber: version, record: split(items, includeIrregular: true))
         }
         .sorted { $0.versionNumber > $1.versionNumber }
 
@@ -273,7 +307,7 @@ nonisolated enum MatchAnalytics {
         let keyedMatches = chronological.filter { ($0.keyCardCode?.isEmpty == false) }
         let keyGroups = Dictionary(grouping: keyedMatches) { $0.keyCardCode ?? "" }
         let keyCards = keyGroups.map { code, items in
-            KeyCardStatRow(cardCode: code, record: split(items))
+            KeyCardStatRow(cardCode: code, record: split(items, includeIrregular: true))
         }
         .sorted { lhs, rhs in
             if lhs.record.total != rhs.record.total { return lhs.record.total > rhs.record.total }
@@ -293,15 +327,17 @@ nonisolated enum MatchAnalytics {
             deckRankings: deckRankings,
             byVersion: byVersion,
             trend: trend,
-            keyCards: keyCards
+            keyCards: keyCards,
+            excludedIrregularCount: excludedIrregularCount
         )
     }
 
-    static func split(_ items: [MatchRecordSnapshot]) -> RecordSplit {
+    static func split(_ items: [MatchRecordSnapshot], includeIrregular: Bool = false) -> RecordSplit {
         var wins = 0
         var losses = 0
         var draws = 0
         for item in items {
+            if !includeIrregular && item.isRulesDispute { continue }
             switch item.outcome {
             case .win: wins += 1
             case .loss: losses += 1

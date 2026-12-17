@@ -22,6 +22,8 @@ struct FinishMatchSheet: View {
     @State private var selectedSessionID: UUID? = nil
     @State private var keyCardCode: String? = nil
     @State private var decidingFactor: MatchDecidingFactor? = nil
+    @State private var isRulesDispute: Bool = false
+    @State private var rulesDisputeReason: String = ""
     @State private var notes: String = ""
     @State private var showingDiscardConfirm = false
     @State private var showingNewSessionAlert = false
@@ -196,6 +198,38 @@ struct FinishMatchSheet: View {
                 }
 
                 Section {
+                    Toggle(isOn: $isRulesDispute) {
+                        Label("Rules Error / Irregular Game", systemImage: "exclamationmark.shield")
+                    }
+                    .tint(.orange)
+
+                    if isRulesDispute {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(MatchRecord.rulesDisputePresets, id: \.self) { preset in
+                                    let isSelected = rulesDisputeReason == preset
+                                    Button(preset) {
+                                        rulesDisputeReason = isSelected ? "" : preset
+                                    }
+                                    .font(.caption2.weight(.medium))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 6)
+                                    .foregroundStyle(isSelected ? .white : .orange)
+                                    .background(
+                                        Capsule().fill(isSelected ? Color.orange : Color.orange.opacity(0.14))
+                                    )
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
+                        TextField("What happened? (optional)", text: $rulesDisputeReason)
+                    }
+                } footer: {
+                    Text("Flagged games stay in your match history and sessions, but are excluded from deck win-rate stats by default.")
+                }
+
+                Section {
                     Button(role: .destructive) {
                         showingDiscardConfirm = true
                     } label: {
@@ -293,6 +327,8 @@ struct FinishMatchSheet: View {
                 keyCardCode: keyCardCode,
                 turnCount: liveMatch.turnNumber,
                 decidingFactor: decidingFactor,
+                isRulesDispute: isRulesDispute,
+                rulesDisputeReason: isRulesDispute ? rulesDisputeReason.trimmingCharacters(in: .whitespacesAndNewlines) : "",
                 notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
                 playedAt: Date()
             )
@@ -313,6 +349,8 @@ struct FinishMatchSheet: View {
                 context: context,
                 turnCount: liveMatch.turnNumber,
                 decidingFactor: decidingFactor,
+                isRulesDispute: isRulesDispute,
+                rulesDisputeReason: isRulesDispute ? rulesDisputeReason.trimmingCharacters(in: .whitespacesAndNewlines) : "",
                 notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
                 playedAt: Date()
             )

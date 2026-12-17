@@ -1,0 +1,3 @@
+# Optional enhancements — scripts/sync_catalog.py runs with ZERO pip installs (Python 3 stdlib only)!
+# tqdm>=4.66.0    # Optional: rich terminal progress bars
+# Pillow>=10.0.0  # Optional: fallback WebP conversion if Bandai ever serves PNG/JPEG images

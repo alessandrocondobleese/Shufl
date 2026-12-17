@@ -25,6 +25,8 @@ struct QuickLogMatchSheet: View {
     @State private var selectedSessionID: UUID?
     @State private var keyCardCode: String? = nil
     @State private var decidingFactor: MatchDecidingFactor? = nil
+    @State private var isRulesDispute: Bool = false
+    @State private var rulesDisputeReason: String = ""
     @State private var notes: String = ""
 
     @State private var showingNewSession = false
@@ -236,6 +238,38 @@ struct QuickLogMatchSheet: View {
                         TextField("Notes (misplays, key turns, tech cards...)", text: $notes, axis: .vertical)
                             .lineLimit(2...5)
                     }
+
+                    Section {
+                        Toggle(isOn: $isRulesDispute) {
+                            Label("Rules Error / Irregular Game", systemImage: "exclamationmark.shield")
+                        }
+                        .tint(.orange)
+
+                        if isRulesDispute {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(MatchRecord.rulesDisputePresets, id: \.self) { preset in
+                                        let isSelected = rulesDisputeReason == preset
+                                        Button(preset) {
+                                            rulesDisputeReason = isSelected ? "" : preset
+                                        }
+                                        .font(.caption.weight(.medium))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .foregroundStyle(isSelected ? .white : .orange)
+                                        .background(
+                                            Capsule().fill(isSelected ? Color.orange : Color.orange.opacity(0.14))
+                                        )
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+
+                            TextField("What happened? (optional)", text: $rulesDisputeReason)
+                        }
+                    } footer: {
+                        Text("Flagged games stay in your match history and sessions, but are excluded from deck win-rate stats by default.")
+                    }
                 }
             }
             .navigationTitle(editingRecord == nil ? "Log Match" : "Edit Match")
@@ -282,6 +316,8 @@ struct QuickLogMatchSheet: View {
                     selectedSessionID = record.session?.id
                     keyCardCode = record.keyCardCode
                     decidingFactor = record.decidingFactor
+                    isRulesDispute = record.isRulesDispute
+                    rulesDisputeReason = record.rulesDisputeReason
                     notes = record.notes
                 } else {
                     if selectedDeckID == nil {
@@ -332,6 +368,8 @@ struct QuickLogMatchSheet: View {
             existing.session = selectedSession
             existing.keyCardCode = keyCardCode
             existing.decidingFactor = decidingFactor
+            existing.isRulesDispute = isRulesDispute
+            existing.rulesDisputeReason = isRulesDispute ? rulesDisputeReason.trimmingCharacters(in: .whitespacesAndNewlines) : ""
             existing.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
             dismiss()
             return
@@ -349,6 +387,8 @@ struct QuickLogMatchSheet: View {
             context: context,
             keyCardCode: keyCardCode,
             decidingFactor: decidingFactor,
+            isRulesDispute: isRulesDispute,
+            rulesDisputeReason: isRulesDispute ? rulesDisputeReason.trimmingCharacters(in: .whitespacesAndNewlines) : "",
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
             playedAt: Date()
         )

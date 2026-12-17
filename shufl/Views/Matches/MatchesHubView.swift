@@ -11,6 +11,7 @@ struct MatchesHubView: View {
     @State private var selectedDeckID: UUID? = nil
     @State private var selectedContext: MatchContext? = nil
     @State private var timeWindow: MatchTimeWindow = .all
+    @State private var includeIrregularGames = false
     @State private var showingLogMatch = false
     @State private var showingCreateDeckAlert = false
     @State private var quickDeckName = ""
@@ -46,8 +47,15 @@ struct MatchesHubView: View {
         return base.filter { allowedIDs.contains($0.id) }
     }
 
+    private var irregularCountInScope: Int {
+        filteredMatches.filter(\.isRulesDispute).count
+    }
+
     private var report: MatchAnalyticsReport {
-        MatchAnalytics.analyze(matches: filteredMatches.map(\.analyticsSnapshot))
+        MatchAnalytics.analyze(
+            matches: filteredMatches.map(\.analyticsSnapshot),
+            includeIrregular: includeIrregularGames
+        )
     }
 
     var body: some View {
@@ -75,6 +83,12 @@ struct MatchesHubView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         filterBar
+                        if irregularCountInScope > 0 {
+                            IrregularGamesNoticeBar(
+                                count: irregularCountInScope,
+                                includeIrregular: $includeIrregularGames
+                            )
+                        }
                         if filteredMatches.isEmpty {
                             ContentUnavailableView(
                                 "No Matches For Filter",
@@ -82,6 +96,18 @@ struct MatchesHubView: View {
                                 description: Text("Try selecting All Decks or All Contexts.")
                             )
                             .padding(.top, 24)
+                        } else if report.overall.total == 0 {
+                            ContentUnavailableView {
+                                Label("Only Irregular Games in View", systemImage: "exclamationmark.shield")
+                            } description: {
+                                Text("All \(irregularCountInScope) match\(irregularCountInScope == 1 ? "" : "es") in this filter are flagged as irregular and excluded from stats.")
+                            } actions: {
+                                Button("Include Irregular Games") {
+                                    includeIrregularGames = true
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                            .padding(.top, 16)
                         } else {
                             MatchPerformanceSection(
                                 report: report,
@@ -105,6 +131,7 @@ struct MatchesHubView: View {
             }
         }
         .navigationTitle("Matches")
+        .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: MatchSession.self) { session in
             SessionDetailView(session: session)
         }
@@ -225,7 +252,7 @@ struct MatchesHubView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(filteredSessions) { session in
-                        let split = MatchAnalytics.split(session.safeMatches.map(\.analyticsSnapshot))
+                        let split = MatchAnalytics.split(session.safeMatches.map(\.analyticsSnapshot), includeIrregular: true)
                         NavigationLink(value: session) {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
@@ -284,6 +311,7 @@ struct DeckMatchesTabView: View {
 
     @State private var selectedVersion: Int? = nil
     @State private var timeWindow: MatchTimeWindow = .all
+    @State private var includeIrregularGames = false
     @State private var editingMatch: MatchRecord? = nil
     @State private var matchPendingDelete: MatchRecord? = nil
 
@@ -306,8 +334,15 @@ struct DeckMatchesTabView: View {
         return byVersion.filter { allowedIDs.contains($0.id) }
     }
 
+    private var irregularCountInScope: Int {
+        filteredMatches.filter(\.isRulesDispute).count
+    }
+
     private var report: MatchAnalyticsReport {
-        MatchAnalytics.analyze(matches: filteredMatches.map(\.analyticsSnapshot))
+        MatchAnalytics.analyze(
+            matches: filteredMatches.map(\.analyticsSnapshot),
+            includeIrregular: includeIrregularGames
+        )
     }
 
     var body: some View {
@@ -347,10 +382,30 @@ struct DeckMatchesTabView: View {
                         }
                     }
 
-                    MatchPerformanceSection(
-                        report: report,
-                        showVersionBreakdown: selectedVersion == nil
-                    )
+                    if irregularCountInScope > 0 {
+                        IrregularGamesNoticeBar(
+                            count: irregularCountInScope,
+                            includeIrregular: $includeIrregularGames
+                        )
+                    }
+
+                    if report.overall.total > 0 {
+                        MatchPerformanceSection(
+                            report: report,
+                            showVersionBreakdown: selectedVersion == nil
+                        )
+                    } else if irregularCountInScope > 0 {
+                        ContentUnavailableView {
+                            Label("Only Irregular Games in View", systemImage: "exclamationmark.shield")
+                        } description: {
+                            Text("All \(irregularCountInScope) match\(irregularCountInScope == 1 ? "" : "es") in this filter are flagged as irregular and excluded from stats.")
+                        } actions: {
+                            Button("Include Irregular Games") {
+                                includeIrregularGames = true
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Match History (\(filteredMatches.count))")
@@ -434,6 +489,16 @@ struct MatchRowCard: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
+                    if match.isRulesDispute {
+                        Label("Rules Issue", systemImage: "exclamationmark.shield.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .foregroundStyle(.orange)
+                            .background(Color.orange.opacity(0.16), in: Capsule())
+                    }
                     Spacer()
                     Text(match.playedAt, format: .dateTime.month().day())
                         .font(.caption2)
@@ -476,6 +541,13 @@ struct MatchRowCard: View {
                     .font(.caption2.weight(.medium))
                 }
 
+                if match.isRulesDispute && !match.rulesDisputeReason.isEmpty {
+                    Label(match.rulesDisputeReason, systemImage: "exclamationmark.shield")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.orange)
+                        .lineLimit(2)
+                }
+
                 if !match.notes.isEmpty {
                     Text(match.notes)
                         .font(.caption2)
@@ -498,6 +570,36 @@ struct MatchRowCard: View {
                 Label("Delete Match", systemImage: "trash")
             }
         }
+    }
+}
+
+struct IrregularGamesNoticeBar: View {
+    let count: Int
+    @Binding var includeIrregular: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.shield.fill")
+                .font(.caption)
+                .foregroundStyle(.orange)
+            Text(includeIrregular
+                 ? "Including \(count) irregular game\(count == 1 ? "" : "s") in stats"
+                 : "\(count) irregular game\(count == 1 ? "" : "s") excluded from stats")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            Button(includeIrregular ? "Exclude" : "Include") {
+                includeIrregular.toggle()
+            }
+            .font(.caption.weight(.semibold))
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .tint(.orange)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 

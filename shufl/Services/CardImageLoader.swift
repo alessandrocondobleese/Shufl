@@ -10,8 +10,8 @@ nonisolated enum CardImageSize: Hashable, Sendable {
 
     var maxPixelSize: Int? {
         switch self {
-        case .thumbnail: 220
-        case .medium: 480
+        case .thumbnail: 260
+        case .medium: 560
         case .full: nil
         }
     }

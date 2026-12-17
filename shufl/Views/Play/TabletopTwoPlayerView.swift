@@ -143,8 +143,9 @@ struct TabletopTwoPlayerView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(minHeight: 44)
         .background(.bar)
     }
 

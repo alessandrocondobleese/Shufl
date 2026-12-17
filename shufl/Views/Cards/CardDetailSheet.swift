@@ -1,8 +1,10 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 struct CardDetailSheet: View {
     @Environment(CardCatalog.self) private var catalog
+    @Environment(CardImageLoader.self) private var imageLoader
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
@@ -16,6 +18,8 @@ struct CardDetailSheet: View {
     @State private var addedToast: String?
     @State private var inspectedRelatedCard: Card? = nil
     @State private var showAllLinkMatches = false
+    @State private var activeFullImage: UIImage? = nil
+    @State private var copyHapticCount = 0
 
     private var activeVariant: CardVariant {
         card.variant(for: selectedVariantID.isEmpty ? initialVariantID : selectedVariantID)
@@ -127,6 +131,28 @@ struct CardDetailSheet: View {
                     selectedVariantID = card.variant(for: initialVariantID).id
                 }
             }
+            .task(id: activeVariant.imageName) {
+                activeFullImage = await imageLoader.loadImage(imageName: activeVariant.imageName, size: .full)
+            }
+            .sensoryFeedback(.impact(weight: .light), trigger: copyHapticCount)
+        }
+    }
+
+    private func copyActiveArtworkImage() {
+        Task {
+            let image: UIImage?
+            if let existing = activeFullImage {
+                image = existing
+            } else {
+                image = await imageLoader.loadImage(imageName: activeVariant.imageName, size: .full)
+            }
+            guard let image else {
+                addedToast = "Could not load card image"
+                return
+            }
+            UIPasteboard.general.image = image
+            copyHapticCount += 1
+            addedToast = "Card image copied"
         }
     }
 
@@ -135,7 +161,49 @@ struct CardDetailSheet: View {
             CardArtworkView(imageName: activeVariant.imageName, size: .full, cornerRadius: 14)
                 .frame(maxWidth: 250)
                 .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+                .contextMenu {
+                    Button {
+                        copyActiveArtworkImage()
+                    } label: {
+                        Label("Copy Image", systemImage: "doc.on.doc")
+                    }
+                    Button {
+                        UIPasteboard.general.string = "\(card.code) \(card.name)"
+                        copyHapticCount += 1
+                        addedToast = "Card code & name copied"
+                    } label: {
+                        Label("Copy Code & Name", systemImage: "text.badge.checkmark")
+                    }
+                }
                 .frame(maxWidth: .infinity)
+
+            HStack(spacing: 10) {
+                Button {
+                    copyActiveArtworkImage()
+                } label: {
+                    Label("Copy Image", systemImage: "doc.on.doc")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(.secondary.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                if let shareUIImage = activeFullImage {
+                    let swiftUIImage = Image(uiImage: shareUIImage)
+                    ShareLink(
+                        item: swiftUIImage,
+                        preview: SharePreview("\(card.name) (\(card.code))", image: swiftUIImage)
+                    ) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(.secondary.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
 
             if card.variants.count > 1 {
                 VStack(alignment: .leading, spacing: 6) {
@@ -183,9 +251,15 @@ struct CardDetailSheet: View {
                         }
                         .padding(.horizontal, 2)
                     }
+                    if let label = activeVariant.label, !label.isEmpty {
+                        Text(label)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
                 }
             } else {
-                Text("\(card.code) · \(activeVariant.displayRarity)")
+                Text("\(card.code) · \(activeVariant.displayLabel)")
                     .font(.caption.weight(.semibold).monospaced())
                     .foregroundStyle(.secondary)
             }

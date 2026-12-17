@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct InfoPopoverButton: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
     let title: String
     let message: String
 
@@ -18,18 +20,49 @@ struct InfoPopoverButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Explain \(title)")
         .popover(isPresented: $isPresented) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(.subheadline.weight(.bold))
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if horizontalSizeClass == .compact {
+                    ScrollView {
+                        popoverContent
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                    .presentationDetents([.height(220), .medium])
+                    .presentationDragIndicator(.visible)
+                } else {
+                    popoverContent
+                        .frame(width: 320, alignment: .topLeading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .padding(14)
-            .frame(maxWidth: 280, alignment: .leading)
-            .presentationCompactAdaptation(.popover)
+            .presentationCompactAdaptation(.sheet)
         }
+    }
+
+    private var popoverContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                Label(title, systemImage: "info.circle.fill")
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button {
+                    isPresented = false
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+            }
+
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(20)
     }
 }
 
@@ -85,11 +118,13 @@ struct ValidityBadge: View {
                 .font(.caption2)
             Text(report.statusSummary)
                 .font(.caption2.weight(.semibold))
+                .lineLimit(1)
             if !report.issues.isEmpty {
                 Image(systemName: "chevron.down")
                     .font(.caption2.weight(.bold))
             }
         }
+        .fixedSize(horizontal: true, vertical: false)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .foregroundStyle(report.isTournamentLegal ? .green : .orange)

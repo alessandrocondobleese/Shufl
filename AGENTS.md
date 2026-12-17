@@ -7,7 +7,7 @@ Guidance for coding agents working in the `shufl` repository.
 - **Domain:** Companion app for **Gundam TCG** focused on giving players maximum actionable information—deck building, deep deck statistics, and per-deck match tracking.
 - **Platform:** iOS & iPadOS (`IPHONEOS_DEPLOYMENT_TARGET = 26.0`, iPhone, iPhone Duo and iPad)
 - **Stack:** SwiftUI, SwiftData, Swift Charts, Observation (`@Observable`)
-- **Offline Card Data:** Canonical `shufl/Resources/catalog.json` + `shufl/Resources/CardImages.bundle/` (generated via `scripts/prepare_catalog.py`), loaded as immutable in-memory structs. SwiftData stores only user data referencing `cardCode` and `variantID`.
+- **Offline Card Data:** Canonical `shufl/Resources/catalog.json` + `shufl/Resources/CardImages.bundle/` (synced, normalized, and audited via `scripts/sync_catalog.py`), loaded as immutable in-memory structs. SwiftData stores only user data referencing `cardCode` and `variantID`.
 - **Xcode Project:** `shufl.xcodeproj` (scheme & target: `shufl`, no test targets configured yet)
 - **Synced Folders:** `shufl/` uses Xcode's `PBXFileSystemSynchronizedRootGroup`. Adding, renaming, moving, or deleting files/folders inside `shufl/` updates the target automatically—**do not edit `shufl.xcodeproj/project.pbxproj`** for routine file changes.
 

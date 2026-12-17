@@ -88,7 +88,7 @@ struct DeckCoverPickerSheet: View {
                                             ZStack(alignment: .topTrailing) {
                                                 CardArtworkView(
                                                     imageName: option.variant.imageName,
-                                                    size: .thumbnail,
+                                                    size: .medium,
                                                     cornerRadius: 8
                                                 )
                                                 .overlay(

@@ -8,13 +8,25 @@ struct SessionDetailView: View {
     let session: MatchSession
 
     @State private var showingLogMatch = false
+    @State private var includeIrregularGames = false
     @State private var editingMatch: MatchRecord? = nil
     @State private var matchPendingDelete: MatchRecord? = nil
     @State private var showingDeleteSessionConfirm = false
     @State private var pendingDeleteSession = false
 
+    private var officialSplit: RecordSplit {
+        MatchAnalytics.split(session.safeMatches.map(\.analyticsSnapshot), includeIrregular: true)
+    }
+
+    private var irregularCount: Int {
+        session.safeMatches.filter(\.isRulesDispute).count
+    }
+
     private var report: MatchAnalyticsReport {
-        MatchAnalytics.analyze(matches: session.safeMatches.map(\.analyticsSnapshot))
+        MatchAnalytics.analyze(
+            matches: session.safeMatches.map(\.analyticsSnapshot),
+            includeIrregular: includeIrregularGames
+        )
     }
 
     var body: some View {
@@ -31,9 +43,9 @@ struct SessionDetailView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text(report.overall.recordString)
+                        Text(officialSplit.recordString)
                             .font(.headline.monospacedDigit())
-                            .foregroundStyle(report.overall.winRate >= 0.5 ? .green : .red)
+                            .foregroundStyle(officialSplit.winRate >= 0.5 ? .green : .red)
                     }
 
                     if !session.location.isEmpty {
@@ -59,7 +71,16 @@ struct SessionDetailView: View {
                         description: Text("Add rounds to track your tournament or locals run.")
                     )
                 } else {
-                    MatchPerformanceSection(report: report)
+                    if irregularCount > 0 {
+                        IrregularGamesNoticeBar(
+                            count: irregularCount,
+                            includeIrregular: $includeIrregularGames
+                        )
+                    }
+
+                    if report.overall.total > 0 {
+                        MatchPerformanceSection(report: report)
+                    }
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Rounds (\(session.safeMatches.count))")
@@ -87,6 +108,17 @@ struct SessionDetailView: View {
                                             Text("vs \(match.opponentDisplayLabel)")
                                                 .font(.subheadline.weight(.semibold))
                                                 .foregroundStyle(.primary)
+                                                .lineLimit(1)
+                                            if match.isRulesDispute {
+                                                Label("Rules Issue", systemImage: "exclamationmark.shield.fill")
+                                                    .font(.system(size: 10, weight: .bold))
+                                                    .lineLimit(1)
+                                                    .fixedSize(horizontal: true, vertical: false)
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 2)
+                                                    .foregroundStyle(.orange)
+                                                    .background(Color.orange.opacity(0.16), in: Capsule())
+                                            }
                                         }
                                         HStack(spacing: 6) {
                                             Text("\(match.resolvedDeckName) v\(match.deckVersionNumber)")
@@ -97,6 +129,12 @@ struct SessionDetailView: View {
                                         }
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
+                                        if match.isRulesDispute && !match.rulesDisputeReason.isEmpty {
+                                            Text(match.rulesDisputeReason)
+                                                .font(.caption2.weight(.medium))
+                                                .foregroundStyle(.orange)
+                                                .lineLimit(1)
+                                        }
                                     }
 
                                     Spacer()

@@ -4,3 +4,7 @@ DerivedData/
 xcuserdata/
 __pycache__/
 *.pyc
+.cache/
+cards.json
+transformed_cards.json
+data/

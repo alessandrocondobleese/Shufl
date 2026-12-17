@@ -78,6 +78,7 @@ struct DeckListView: View {
             }
         }
         .navigationTitle("Decks")
+        .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: Deck.self) { deck in
             DeckWorkspaceView(deck: deck)
         }
@@ -218,18 +219,21 @@ private struct DeckRowCard: View {
                 }
 
                 if isLoaded {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         ColorPipStack(colors: validation.distinctColors, pipSize: 11)
                         Text("\(validation.mainDeckCount)/50")
                             .font(.caption.weight(.semibold).monospacedDigit())
                             .foregroundStyle(validation.mainDeckCount == 50 ? Color.primary : Color.orange)
+                            .lineLimit(1)
                         if validation.resourceDeckCount > 0 {
                             Text("· \(validation.resourceDeckCount) Res")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
-                        Spacer()
+                        Spacer(minLength: 4)
                         ValidityBadge(report: validation)
+                            .layoutPriority(1)
                     }
                 } else {
                     Text("\(deck.totalCount(in: .main))/50 cards")

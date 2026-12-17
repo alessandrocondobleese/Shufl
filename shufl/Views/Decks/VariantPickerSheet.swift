@@ -43,9 +43,15 @@ struct VariantPickerSheet: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(variant.displayRarity)
                                     .font(.headline)
+                                if let label = variant.label, !label.isEmpty {
+                                    Text(label)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
                                 Text(variant.id)
-                                    .font(.caption.monospaced())
-                                    .foregroundStyle(.secondary)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.tertiary)
                             }
 
                             Spacer()

@@ -46,6 +46,7 @@ struct PlaySetupView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Play")
+        .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.impact(weight: .medium), trigger: rollTriggerCount)
         .onAppear {
             syncSelectedDeck()

@@ -114,6 +114,11 @@ struct PlaySetupView: View {
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
+
+            Text("Solo Copilot is great for practice · Tabletop 2P is built for store tournaments.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -270,7 +275,7 @@ struct PlaySetupView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Opponent (Optional — can add later)")
+                Text("Opponent (Optional)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
 

@@ -30,6 +30,7 @@ final class HandSimulator {
     private(set) var hasMulliganed: Bool = false
     var goingFirst: Bool = true
     var revealShields: Bool = false
+    var exResourceSpent: Bool = false
 
     private var sourceDeck: [SimulatedCardInstance] = []
 
@@ -43,7 +44,7 @@ final class HandSimulator {
     }
 
     var hasSimulatedEXResource: Bool {
-        !goingFirst
+        !goingFirst && !exResourceSpent
     }
 
     var simulatedEffectiveLevel: Int {
@@ -54,13 +55,38 @@ final class HandSimulator {
         simulatedResources + (hasSimulatedEXResource ? 1 : 0)
     }
 
+    /// Official Gundam TCG playability check:
+    /// - During Turn 0 Going 1st (Opening): nothing is playable yet.
+    /// - During Turn 0 Going 2nd (Opponent's Turn 1): ONLY `[Action]` Commands are legal with your EX Resource.
+    /// - During Your Turn 1+: any card within your current effective Level & spendable Cost.
     func isPlayableNow(_ card: Card) -> Bool {
-        guard turnNumber > 0 || !goingFirst else { return false }
+        if turnNumber == 0 {
+            guard !goingFirst, hasSimulatedEXResource, card.isActionPlayable else { return false }
+            return card.level <= simulatedEffectiveLevel && card.cost <= simulatedSpendableCost
+        }
         return card.level <= simulatedEffectiveLevel && card.cost <= simulatedSpendableCost
     }
 
     var shieldBurstCount: Int {
         shields.filter { $0.card.hasBurst }.count
+    }
+
+    /// Legally computed expected Burst count in the face-down Shields strictly from the unseen pool (library + shields),
+    /// never peeking at which specific 6 cards are in Shields.
+    var estimatedHiddenShieldBursts: Double {
+        let unseen = library + shields
+        guard !unseen.isEmpty, !shields.isEmpty else { return 0 }
+        let unseenBursts = unseen.filter { $0.card.hasBurst }.count
+        return Double(shields.count) * (Double(unseenBursts) / Double(unseen.count))
+    }
+
+    var handLinkedCardCodes: Set<String> {
+        var codes: Set<String> = []
+        for pair in handLinkedPairs {
+            codes.insert(pair.unit.code)
+            codes.insert(pair.pilot.code)
+        }
+        return codes
     }
 
     var handLinkedPairs: [(unit: Card, pilot: Card)] {
@@ -118,6 +144,7 @@ final class HandSimulator {
         library = deck
         turnNumber = 0
         hasMulliganed = false
+        exResourceSpent = false
     }
 
     /// Official Gundam TCG mulligan (CR 6-2-1):
@@ -149,6 +176,7 @@ final class HandSimulator {
 
         library = pool
         hasMulliganed = true
+        exResourceSpent = false
     }
 
     func drawNextCard() {
@@ -167,8 +195,17 @@ final class HandSimulator {
         return broken
     }
 
+    /// Next-draw category odds respecting Gundam TCG's hidden-information boundary:
+    /// - When Shields are face-down (`revealShields == false`), calculates over the full unseen pool (`library + shields`)
+    ///   so it never leaks how many copies are trapped in Shields.
+    /// - When the player explicitly turns on `revealShields`, calculates over `library` only.
+    var remainingOddsPoolCount: Int {
+        revealShields ? library.count : (library.count + shields.count)
+    }
+
     var remainingCategoryOdds: [RemainingDrawOdds] {
-        let remaining = library.count
+        let pool = revealShields ? library : (library + shields)
+        let remaining = pool.count
         guard remaining > 0 else { return [] }
 
         let categories: [(String, (Card) -> Bool)] = [
@@ -182,7 +219,7 @@ final class HandSimulator {
         ]
 
         return categories.map { label, predicate in
-            let hits = library.filter { predicate($0.card) }.count
+            let hits = pool.filter { predicate($0.card) }.count
             return RemainingDrawOdds(
                 label: label,
                 remainingCopies: hits,

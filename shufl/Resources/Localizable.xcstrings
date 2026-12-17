@@ -1,9 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "-1 min" : {
-
-    },
     "–%lld× %@  →  +%lld× %@" : {
       "localizations" : {
         "en" : {
@@ -17,7 +14,7 @@
     "—" : {
 
     },
-    "· %@" : {
+    "·" : {
 
     },
     "· %lld Main" : {
@@ -29,22 +26,33 @@
     "· %lld shields" : {
 
     },
-    "· Mulligan" : {
+    "· Extra T%lld" : {
 
     },
-    "· T%lld" : {
-
+    "· TB %lld–%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "· TB %1$lld–%2$lld"
+          }
+        }
+      }
     },
-    "(%lld games)" : {
-
+    "(%lld %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "(%1$lld %2$@)"
+          }
+        }
+      }
     },
     "[%@]" : {
 
     },
     "#%lld" : {
-
-    },
-    "%" : {
 
     },
     "%@ · %@" : {
@@ -53,6 +61,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ · %lld hands" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$lld hands"
           }
         }
       }
@@ -120,25 +138,31 @@
         }
       }
     },
-    "%@ + %@ (Lv.%lld · C%lld)" : {
+    "%@ %lld: %lld cards (%lldU · %lldP · %lldC · %lldB)" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@ + %2$@ (Lv.%3$lld · C%4$lld)"
+            "value" : "%1$@ %2$lld: %3$lld cards (%4$lldU · %5$lldP · %6$lldC · %7$lldB)"
           }
         }
       }
     },
-    "%@ AP+HP/Cost (%@%@)" : {
+    "%@ + %@ (Lv.%lld · Cost %lld)" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@ AP+HP/Cost (%2$@%3$@)"
+            "value" : "%1$@ + %2$@ (Lv.%3$lld · Cost %4$lld)"
           }
         }
       }
+    },
+    "%@ Burst" : {
+
+    },
+    "%@ chance mulligan improves" : {
+
     },
     "%@ Curve" : {
 
@@ -149,10 +173,19 @@
     "%@ games" : {
 
     },
+    "%@ hit" : {
+
+    },
+    "%@ miss" : {
+
+    },
     "%@ opponent color" : {
 
     },
     "%@ paired" : {
+
+    },
+    "%@ pts" : {
 
     },
     "%@ Shield %lld" : {
@@ -161,16 +194,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ Shield %2$lld"
-          }
-        }
-      }
-    },
-    "%@ v%lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ v%2$lld"
           }
         }
       }
@@ -218,12 +241,12 @@
         }
       }
     },
-    "%lld (1+: %@)" : {
+    "%lld %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$lld (1+: %2$@)"
+            "value" : "%1$lld %2$@"
           }
         }
       }
@@ -238,7 +261,30 @@
         }
       }
     },
+    "%lld → %lld (%@ pts)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld → %2$lld (%3$@ pts)"
+          }
+        }
+      }
+    },
+    "%lld → %lld (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld → %2$lld (%3$@)"
+          }
+        }
+      }
+    },
     "%lld cards" : {
+
+    },
+    "%lld games" : {
 
     },
     "%lld HP" : {
@@ -253,6 +299,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld irregular game%2$@ excluded from stats"
+          }
+        }
+      }
+    },
+    "%lld Keeps · %lld Mulligans · %@ LOO match" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld Keeps · %2$lld Mulligans · %3$@ LOO match"
           }
         }
       }
@@ -299,11 +355,18 @@
         }
       }
     },
-    "%lld unique cards · fills to 50-card Starter template" : {
+    "%lld unique cards · 50-card Starter template" : {
 
     },
-    "%lld unrecognized line(s)" : {
-
+    "%lld unrecognized %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld unrecognized %2$@"
+          }
+        }
+      }
     },
     "%lld/%lld" : {
       "localizations" : {
@@ -311,6 +374,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "%lld/%lld (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld/%2$lld (%3$@)"
           }
         }
       }
@@ -331,8 +404,24 @@
     "%lld/50 cards" : {
 
     },
+    "%lld/100" : {
+
+    },
+    "%lld%%" : {
+
+    },
     "%lld×" : {
 
+    },
+    "%lld× · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld× · %2$@"
+          }
+        }
+      }
     },
     "%lld× %@" : {
       "localizations" : {
@@ -364,9 +453,6 @@
         }
       }
     },
-    "%lldg" : {
-
-    },
     "+%lld" : {
 
     },
@@ -380,10 +466,7 @@
         }
       }
     },
-    "+1 min" : {
-
-    },
-    "+5 min" : {
+    "🔥%lld" : {
 
     },
     "0 HP" : {
@@ -416,16 +499,29 @@
     "50%" : {
 
     },
+    "A" : {
+
+    },
     "A: %@" : {
 
     },
-    "ACTIVE" : {
-
+    "Active %lld/%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Active %1$lld/%2$lld"
+          }
+        }
+      }
     },
     "Active +1" : {
 
     },
     "Add" : {
+
+    },
+    "Add 1 copy" : {
 
     },
     "Add 1 copy of %@" : {
@@ -467,9 +563,6 @@
     "Add Units to compare your AP + HP curve against the average card at each Level." : {
 
     },
-    "Adjust round timer" : {
-
-    },
     "Advanced Filters" : {
 
     },
@@ -502,6 +595,16 @@
     "All Settings" : {
 
     },
+    "Almost ready — Your Model needs at least %lld Keeps and %lld Mulligans to learn both sides (currently %lld Keeps, %lld Mulligans)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Almost ready — Your Model needs at least %1$lld Keeps and %2$lld Mulligans to learn both sides (currently %3$lld Keeps, %4$lld Mulligans)."
+          }
+        }
+      }
+    },
     "Analyze" : {
 
     },
@@ -523,26 +626,13 @@
     "Any watched: %@" : {
 
     },
-    "AP %lld / HP %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "AP %1$lld / HP %2$lld"
-          }
-        }
-      }
-    },
     "Apply Swap to Deck" : {
 
     },
-    "Archetype / Deck (e.g. Freedom Control)" : {
+    "Artwork (%lld)" : {
 
     },
     "Artwork Variants" : {
-
-    },
-    "Artwork Variants (%lld) — Tap to preview" : {
 
     },
     "At least 1 in 6 Shields: %@" : {
@@ -554,7 +644,16 @@
     "Available Artwork Variants" : {
 
     },
+    "Average" : {
+
+    },
     "Avg AP + HP" : {
+
+    },
+    "Avg mulligan: %lld/100" : {
+
+    },
+    "B" : {
 
     },
     "B: %@" : {
@@ -569,7 +668,7 @@
     "Baseline" : {
 
     },
-    "Best win rate & volume" : {
+    "BLK" : {
 
     },
     "Both builds have identical card lists." : {
@@ -578,7 +677,7 @@
     "Break" : {
 
     },
-    "Break Top" : {
+    "Break Top Shield" : {
 
     },
     "Broken" : {
@@ -602,7 +701,7 @@
     "BURST" : {
 
     },
-    "Burst by Card Type" : {
+    "Burst by Card Type (Chance of 1+ in 6 Shields)" : {
 
     },
     "Burst, Triggers & Keywords" : {
@@ -614,16 +713,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Burst: %1$@ (~%2$@)"
-          }
-        }
-      }
-    },
-    "By Lv.%lld: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "By Lv.%1$lld: %2$@"
           }
         }
       }
@@ -666,6 +755,9 @@
 
     },
     "Change notes (optional)" : {
+
+    },
+    "Check your opening 5 above. Keep or Mulligan?" : {
 
     },
     "Checking hands, curves, and synergies..." : {
@@ -731,10 +823,7 @@
     "Compatible Link Units (%lld)" : {
 
     },
-    "Compatible Pilots in Catalog (%lld)" : {
-
-    },
-    "Context" : {
+    "Compatible Pilots (%lld)" : {
 
     },
     "Copy Code & Name" : {
@@ -752,19 +841,23 @@
     "Cost %lld" : {
 
     },
-    "Cost Op" : {
-
+    "Cost Efficiency: %@ AP+HP/Cost (%@%@ vs format)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Cost Efficiency: %1$@ AP+HP/Cost (%2$@%3$@ vs format)"
+          }
+        }
+      }
     },
-    "Count" : {
+    "Cost Op" : {
 
     },
     "Create" : {
 
     },
     "Create & Log Match" : {
-
-    },
-    "Create a Deck First" : {
 
     },
     "Create a deck so you can track win rates and matchups for it." : {
@@ -788,7 +881,7 @@
     "Curve" : {
 
     },
-    "Curve Axis" : {
+    "Curve includes 1 opening mulligan (affects Opening 5 and all later turns)." : {
 
     },
     "Custom" : {
@@ -812,10 +905,10 @@
     "Deck History & Changes" : {
 
     },
-    "Deck History & Changes (v%lld)" : {
+    "Deck List Text" : {
 
     },
-    "Deck List Text" : {
+    "Deck Metrics (A → B)" : {
 
     },
     "Deck Name" : {
@@ -825,9 +918,6 @@
 
     },
     "Deck Notes" : {
-
-    },
-    "Deck Notes & Matchup Guide" : {
 
     },
     "Deck Section" : {
@@ -881,10 +971,13 @@
     "Delete this round?" : {
 
     },
-    "Deploy & Take 1 Shield to Hand" : {
+    "Deploy & Add 1 Shield to Hand" : {
 
     },
     "Deploy %@?" : {
+
+    },
+    "Deploy Base" : {
 
     },
     "Deploy Only (Keep Shields)" : {
@@ -899,13 +992,22 @@
     "Details" : {
 
     },
+    "Details (Optional)" : {
+
+    },
     "Details & Artwork" : {
+
+    },
+    "Differs · %lld hands" : {
 
     },
     "Discard Match" : {
 
     },
     "Done" : {
+
+    },
+    "Draw" : {
 
     },
     "Draw (T%lld)" : {
@@ -951,6 +1053,9 @@
     "End Turn" : {
 
     },
+    "End Turn (+1 Res & Untap)" : {
+
+    },
     "End Without Saving" : {
 
     },
@@ -960,10 +1065,22 @@
     "Enter a name for your Gundam TCG deck (50 Main Deck cards, up to 2 colors)." : {
 
     },
+    "EX -1" : {
+
+    },
     "EX %lld" : {
 
     },
+    "EX +1" : {
+
+    },
     "EX Base (3 HP)" : {
+
+    },
+    "EX Resource Ready (+1 Lv/Cost · Tap to Spend)" : {
+
+    },
+    "EX Resource Spent (Tap to Restore)" : {
 
     },
     "Exclude" : {
@@ -972,13 +1089,13 @@
     "Explain %@" : {
 
     },
-    "Extra T%lld" : {
-
-    },
     "Filter" : {
 
     },
     "Filter Cards" : {
+
+    },
+    "Final Hand Rating" : {
 
     },
     "Find card to mark seen..." : {
@@ -990,7 +1107,10 @@
     "Finish Match" : {
 
     },
-    "Flagged games stay in your match history and sessions, but are excluded from deck win-rate stats by default." : {
+    "Flag as Irregular Game" : {
+
+    },
+    "Flagged games stay in your match history and sessions, but are excluded from deck win rate stats by default." : {
 
     },
     "From" : {
@@ -1011,7 +1131,7 @@
     "Going 1st" : {
 
     },
-    "Going 1st draws on Turn 1 (5 + Level cards seen by Level L)." : {
+    "Going 1st draws on Turn 1 (you see 1 extra card at each Level)." : {
 
     },
     "Going 1st vs Going 2nd" : {
@@ -1020,7 +1140,7 @@
     "Going 2nd (EX)" : {
 
     },
-    "Going 2nd starts with 1 EX Resource (1 Level ahead early, 4 + Level cards seen by Level L)." : {
+    "Going 2nd starts with 1 EX Resource (reaches each Level 1 turn earlier, with 1 fewer draw)." : {
 
     },
     "Green = playable now" : {
@@ -1044,9 +1164,6 @@
     "Hand (%lld)" : {
 
     },
-    "Hand: %@" : {
-
-    },
     "Has Burst" : {
 
     },
@@ -1055,6 +1172,16 @@
     },
     "Hide" : {
 
+    },
+    "If drawn: %@ in Opening 5 · %@ by Lv.%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "If drawn: %1$@ in Opening 5 · %2$@ by Lv.%3$lld"
+          }
+        }
+      }
     },
     "Import" : {
 
@@ -1078,9 +1205,6 @@
 
     },
     "Include Irregular Games" : {
-
-    },
-    "Include Opening Mulligan in Curve" : {
 
     },
     "Including %lld irregular game%@ in stats" : {
@@ -1111,7 +1235,29 @@
     "Intact" : {
 
     },
+    "Irregular" : {
+
+    },
+    "K %lld/%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "K %1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "Keep" : {
+
+    },
+    "Keep answering Quiz hands" : {
+
+    },
     "Keep Hand If..." : {
+
+    },
+    "Keep Shields" : {
 
     },
     "Key / MVP Card" : {
@@ -1121,6 +1267,9 @@
 
     },
     "Keywords" : {
+
+    },
+    "Keywords (Tap to explain)" : {
 
     },
     "L%lld·C%lld" : {
@@ -1133,6 +1282,9 @@
         }
       }
     },
+    "Last 10" : {
+
+    },
     "Level" : {
 
     },
@@ -1140,6 +1292,9 @@
 
     },
     "Limit to Deck Colors" : {
+
+    },
+    "LINK" : {
 
     },
     "Link Pair in Hand — Online at Lv.%lld" : {
@@ -1157,13 +1312,13 @@
     "Link Playable Now! (Lv.%lld)" : {
 
     },
-    "Link ready: %@" : {
-
-    },
     "Link Requirement" : {
 
     },
     "Link Unit" : {
+
+    },
+    "Link: %@" : {
 
     },
     "Linked %lld AP / %lld HP" : {
@@ -1185,6 +1340,9 @@
     "Live Deck Tracker" : {
 
     },
+    "Live Deck Tracker is hidden for in-store tournament play." : {
+
+    },
     "Loading card catalog..." : {
 
     },
@@ -1197,6 +1355,16 @@
     "Location / Store (optional)" : {
 
     },
+    "Log %lld more hand%@ in Quiz Mode to unlock Your Model (currently %lld Keeps, %lld Mulligans)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Log %1$lld more hand%2$@ in Quiz Mode to unlock Your Model (currently %3$lld Keeps, %4$lld Mulligans)."
+          }
+        }
+      }
+    },
     "Log First Match" : {
 
     },
@@ -1206,24 +1374,34 @@
     "Log matches to populate matchup records." : {
 
     },
-    "Log your games with %@ to track winrates by version, turn order, and opponent matchups." : {
+    "Log your games with %@ to track win rates by version, turn order, and opponent matchups." : {
 
     },
-    "Lv. %lld" : {
+    "Loss" : {
 
     },
-    "Lv. %lld · Active %lld" : {
+    "Lv.%lld" : {
+
+    },
+    "Lv.%lld · %lld Active%@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Lv. %1$lld · Active %2$lld"
+            "value" : "Lv.%1$lld · %2$lld Active%3$@"
           }
         }
       }
     },
-    "Lv.%lld" : {
-
+    "Lv.%lld · Active %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Lv.%1$lld · Active %2$lld"
+          }
+        }
+      }
     },
     "Lv.%lld · C%lld" : {
       "localizations" : {
@@ -1235,19 +1413,39 @@
         }
       }
     },
+    "Lv.%lld·C%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Lv.%1$lld·C%2$lld"
+          }
+        }
+      }
+    },
+    "M %lld/%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "M %1$lld/%2$lld"
+          }
+        }
+      }
+    },
     "Main (%lld)" : {
 
     },
-    "Main Deck Bases normally add 1 of your Shields to your hand on [Deploy]." : {
+    "Main Deck Bases normally add 1 of your Shields to your hand when deployed." : {
 
     },
     "Main Deck Cards" : {
 
     },
-    "Mark 1 copy of %@ seen" : {
+    "Make Your Call" : {
 
     },
-    "Marked more seen cards than remaining Shields allow — tap Undo or restore a copy." : {
+    "Mark 1 copy of %@ seen" : {
 
     },
     "Match History (%lld)" : {
@@ -1265,7 +1463,7 @@
     "Matches" : {
 
     },
-    "Matches are tracked per deck. Create a deck in the Decks tab to start logging games." : {
+    "Matches · %lld hands" : {
 
     },
     "Matches My Links" : {
@@ -1280,13 +1478,22 @@
     "Matchups" : {
 
     },
+    "Metric" : {
+
+    },
     "Min AP" : {
 
     },
     "Min HP" : {
 
     },
+    "Missing Link Pilot" : {
+
+    },
     "More" : {
+
+    },
+    "More cards marked seen than left in deck — tap Undo or restore a copy." : {
 
     },
     "Mulligan" : {
@@ -1295,7 +1502,7 @@
     "Mulligan Guide" : {
 
     },
-    "Mulligan Reset" : {
+    "Mulligan Result: %@" : {
 
     },
     "MVP: %@" : {
@@ -1304,19 +1511,32 @@
     "Name (e.g. Friday Locals)" : {
 
     },
+    "Need %lld+ Keeps & Mulligans" : {
+
+    },
+    "Needs both" : {
+
+    },
     "New Deck" : {
 
     },
     "New Hand" : {
 
     },
-    "New Session / Event" : {
+    "New Session" : {
 
     },
-    "New Session / Tournament" : {
-
+    "Next Draw Chances (%lld %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Next Draw Chances (%1$lld %2$@)"
+          }
+        }
+      }
     },
-    "Next Draw Chances (%lld cards left)" : {
+    "Next Quiz Hand" : {
 
     },
     "No %@ Cards" : {
@@ -1358,7 +1578,7 @@
     "No Matching Cards" : {
 
     },
-    "No matching Link Pilot in deck" : {
+    "No Matching Link Pilot" : {
 
     },
     "No Other Decks to Compare" : {
@@ -1376,16 +1596,10 @@
     "None" : {
 
     },
-    "None (Standalone)" : {
-
-    },
     "None of your Main Deck cards need specific traits to trigger." : {
 
     },
     "Not used in any deck yet." : {
-
-    },
-    "Notes" : {
 
     },
     "Notes (misplays, key turns, tech cards...)" : {
@@ -1400,10 +1614,16 @@
     "Only Irregular Games in View" : {
 
     },
-    "Opening 5 (w/ Mull): %@" : {
+    "Opening 5 · Tap card for details" : {
+
+    },
+    "Opening Hand Advisors" : {
 
     },
     "Opening Hand Health" : {
+
+    },
+    "Opp T1 · Only [Action] plays now" : {
 
     },
     "Opp:" : {
@@ -1412,7 +1632,7 @@
     "Opponent" : {
 
     },
-    "Opponent (Optional — can add later)" : {
+    "Opponent (Optional)" : {
 
     },
     "Opponent Colors (up to 2)" : {
@@ -1430,10 +1650,7 @@
     "Over 4 copy limit" : {
 
     },
-    "P/C" : {
-
-    },
-    "P/C · %@" : {
+    "Overall" : {
 
     },
     "Paste" : {
@@ -1445,16 +1662,16 @@
     "Pause round timer" : {
 
     },
-    "Peek Shields (%@)" : {
-
-    },
     "Performance by Deck Version" : {
 
     },
-    "Pick any Starter Set to pre-load a ready-to-play 50-card build you can customize right away." : {
+    "Pick any Starter Set to pre-load a 50-card template. Copies are evenly distributed — adjust quantities to match your physical box." : {
 
     },
     "Pilot Identity: %@" : {
+
+    },
+    "Pilot/Cmd" : {
 
     },
     "Pilots Without Matching Link Units" : {
@@ -1485,6 +1702,9 @@
         }
       }
     },
+    "Point" : {
+
+    },
     "Preview how swapping a card changes your early turns before editing your deck." : {
 
     },
@@ -1494,13 +1714,16 @@
     "Quick damage:" : {
 
     },
-    "Quick Details (Optional)" : {
-
-    },
     "Quick Presets" : {
 
     },
+    "Quiz Mode" : {
+
+    },
     "R%lld" : {
+
+    },
+    "Ranked by consistency" : {
 
     },
     "Re-run" : {
@@ -1515,6 +1738,9 @@
     "Remove" : {
 
     },
+    "Remove 1 copy" : {
+
+    },
     "Remove 1 copy of %@" : {
 
     },
@@ -1524,23 +1750,40 @@
     "Rename Deck" : {
 
     },
+    "Requires %@. Add a matching Pilot to activate Link abilities." : {
+
+    },
     "Requires: %@" : {
 
     },
     "Res (%lld)" : {
 
     },
-    "Res %lld/%lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Res %1$lld/%2$lld"
-          }
-        }
-      }
-    },
     "Reset" : {
+
+    },
+    "Reset All Decks (%lld hands)" : {
+
+    },
+    "Reset All Training (%lld hands)" : {
+
+    },
+    "Reset Deck Training (%lld hands)" : {
+
+    },
+    "Reset Seen Cards" : {
+
+    },
+    "Reset This Deck (%lld hands)" : {
+
+    },
+    "Reset Training Data" : {
+
+    },
+    "Reset Your Model for %@?" : {
+
+    },
+    "Reset Your Model for All Decks?" : {
 
     },
     "Resource Cards" : {
@@ -1561,7 +1804,7 @@
     "Restore Build to Draft" : {
 
     },
-    "Result" : {
+    "Result: %@" : {
 
     },
     "Resume" : {
@@ -1570,25 +1813,22 @@
     "Resume round timer" : {
 
     },
+    "Returned:" : {
+
+    },
+    "Reveal Face-Down Shields" : {
+
+    },
     "Roll 2 Dice" : {
 
     },
     "Roll two dice each for High Roll turn order" : {
 
     },
-    "Rolling 10" : {
-
-    },
     "Round Timer" : {
 
     },
     "Rounds (%lld)" : {
-
-    },
-    "Rules Error / Irregular Game" : {
-
-    },
-    "Rules Issue" : {
 
     },
     "S%lld" : {
@@ -1607,6 +1847,9 @@
 
     },
     "Save Snapshot v1 Now" : {
+
+    },
+    "Score Breakdown" : {
 
     },
     "Search %@..." : {
@@ -1674,6 +1917,9 @@
     "Shields (%lld/6)" : {
 
     },
+    "Show" : {
+
+    },
     "Show All" : {
 
     },
@@ -1689,10 +1935,16 @@
     "Show Less" : {
 
     },
+    "Shufl Advisor" : {
+
+    },
+    "Smart Hands" : {
+
+    },
     "Smart Summary" : {
 
     },
-    "Solid: Overall · Dashed: Last 10" : {
+    "Solo Copilot is great for practice · Tabletop 2P is built for store tournaments." : {
 
     },
     "Sort" : {
@@ -1716,10 +1968,13 @@
     "Start from Starter Set" : {
 
     },
-    "Start quickly from an official Starter Set (ST01–ST14), build from scratch, or import a text list." : {
+    "Start quickly from an official Starter Set, build from scratch, or import a text list." : {
 
     },
     "Stop watching %@" : {
+
+    },
+    "Stronger Fit" : {
 
     },
     "Suggested Unit Tokens" : {
@@ -1735,22 +1990,43 @@
         }
       }
     },
+    "Switch to Decks (Keep Match Live)" : {
+
+    },
     "Switch to Decks tab while keeping match live" : {
 
     },
     "Switch to Tabletop 2P" : {
 
     },
-    "Tap Draw to start Turn 1" : {
+    "Table-Safe Mode (Hide Tracker)" : {
+
+    },
+    "Table-Safe Mode Active" : {
+
+    },
+    "Takes 1 Shield" : {
+
+    },
+    "Tap a bar to inspect · Dashed line = Avg %@" : {
+
+    },
+    "Tap to train in Quiz Mode" : {
 
     },
     "Target Mode" : {
+
+    },
+    "Teach Your Model: %@" : {
 
     },
     "Test 60,000 hands on both decks to compare slow hands, Turn 2 playability, and Turn 3 Links." : {
 
     },
     "Test a Card Swap" : {
+
+    },
+    "Test Mulligan" : {
 
     },
     "Test Swap" : {
@@ -1762,13 +2038,16 @@
     "Testing Swap..." : {
 
     },
-    "The deck and its snapshots will be deleted. Logged match records will be preserved in Matches." : {
-
-    },
     "The session will be removed. Logged match records will remain in Matches." : {
 
     },
-    "This deletes the deck and its saved snapshots. Logged match records will be preserved in Matches." : {
+    "This deletes all saved Keep/Mulligan training hands across every deck." : {
+
+    },
+    "This deletes the deck and its saved versions. Logged matches will remain in Matches." : {
+
+    },
+    "This deletes training hands saved for this deck. Training from other decks will remain." : {
 
     },
     "This replaces your current draft cards with the saved cards from this snapshot." : {
@@ -1811,7 +2090,13 @@
         }
       }
     },
-    "Track your Gundam TCG games in seconds to uncover winrates, Going 1st vs 2nd splits, and matchup trends." : {
+    "Tougher Fit" : {
+
+    },
+    "Track your Gundam TCG games in seconds to uncover win rates, Going 1st vs 2nd splits, and matchup trends." : {
+
+    },
+    "Train on a few more varied hands so clear Keep vs Mulligan preferences emerge." : {
 
     },
     "Trait Support" : {
@@ -1826,10 +2111,7 @@
     "Try clearing a filter or adjusting your search query." : {
 
     },
-    "Try selecting All Decks or All Contexts." : {
-
-    },
-    "Turn" : {
+    "Try selecting All Decks or All Settings." : {
 
     },
     "TURN" : {
@@ -1853,10 +2135,10 @@
     "Unit Combat Breakpoints" : {
 
     },
-    "Unit ready: %@" : {
+    "Unit Stats vs Format Avg" : {
 
     },
-    "Unit Stats vs Average" : {
+    "Unit: %@" : {
 
     },
     "Unsaved changes vs v%lld: +%lld / -%lld cards" : {
@@ -1869,12 +2151,12 @@
         }
       }
     },
-    "Use %@ Artwork for All %lld×" : {
+    "Use %@ for All %lld×" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Use %1$@ Artwork for All %2$lld×"
+            "value" : "Use %1$@ for All %2$lld×"
           }
         }
       }
@@ -1883,6 +2165,9 @@
 
     },
     "Version History" : {
+
+    },
+    "Version History (v%lld)" : {
 
     },
     "Version label (e.g. Starter Upgrade, Friday Shop Night)" : {
@@ -1903,6 +2188,19 @@
     "What You Can Play Each Turn" : {
 
     },
+    "What Your Model Learned (%lld this deck · %lld total hands)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "What Your Model Learned (%1$lld this deck · %2$lld total hands)"
+          }
+        }
+      }
+    },
+    "Win" : {
+
+    },
     "Win Rate" : {
 
     },
@@ -1919,6 +2217,9 @@
     "Win Rate Trend" : {
 
     },
+    "With Mulligan: %@" : {
+
+    },
     "Workspace Section" : {
 
     },
@@ -1928,10 +2229,19 @@
     "Your Deck" : {
 
     },
+    "Your Model" : {
+
+    },
     "Your Shield %lld" : {
 
     },
+    "YOUR TURN" : {
+
+    },
     "Zone & Mechanics" : {
+
+    },
+    "Δ" : {
 
     }
   },

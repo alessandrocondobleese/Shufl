@@ -48,6 +48,7 @@ struct MatchPerformanceSection: View {
         let orderEdgeValue: String
         let orderEdgeSub: String
         let orderEdgeTint: Color
+        let lowOrderSample = report.goingFirst.total < 3 || report.goingSecond.total < 3
         if report.goingFirst.total > 0 && report.goingSecond.total > 0 {
             let delta = report.goingFirst.winRate - report.goingSecond.winRate
             if abs(delta) < 0.03 {
@@ -55,13 +56,13 @@ struct MatchPerformanceSection: View {
                 orderEdgeSub = "1st \(report.goingFirst.winRate.percentFormatted) vs 2nd \(report.goingSecond.winRate.percentFormatted)"
                 orderEdgeTint = .primary
             } else if delta > 0 {
-                orderEdgeValue = "1st +\(Int((delta * 100).rounded()))%"
+                orderEdgeValue = "1st +\(Int((delta * 100).rounded())) pp"
                 orderEdgeSub = "\(report.goingFirst.recordString) vs \(report.goingSecond.recordString)"
-                orderEdgeTint = .blue
+                orderEdgeTint = lowOrderSample ? .secondary : .blue
             } else {
-                orderEdgeValue = "2nd +\(Int((-delta * 100).rounded()))%"
+                orderEdgeValue = "2nd +\(Int((-delta * 100).rounded())) pp"
                 orderEdgeSub = "\(report.goingSecond.recordString) vs \(report.goingFirst.recordString)"
-                orderEdgeTint = .teal
+                orderEdgeTint = lowOrderSample ? .secondary : .teal
             }
         } else {
             orderEdgeValue = "—"
@@ -69,12 +70,16 @@ struct MatchPerformanceSection: View {
             orderEdgeTint = .secondary
         }
 
+        let overallTint: Color = report.overall.total < 5
+            ? .primary
+            : (report.overall.winRate >= 0.5 ? .green : .red)
+
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
             StatMetricTile(
                 title: "Win Rate",
                 value: report.overall.winRate.percentFormatted,
                 subtitle: sampleNote,
-                tint: report.overall.winRate >= 0.5 ? .green : .red
+                tint: overallTint
             )
             StatMetricTile(
                 title: "Games",
@@ -90,17 +95,17 @@ struct MatchPerformanceSection: View {
             )
             if report.overall.total >= 5 {
                 StatMetricTile(
-                    title: "Est. Win Rate",
+                    title: "True Win Rate",
                     value: "\(bounds.lower.percentFormatted)–\(bounds.upper.percentFormatted)",
-                    subtitle: "Likely range (90% conf.)",
+                    subtitle: "Expected range for \(report.overall.total) games",
                     tint: .secondary
                 )
             } else {
                 StatMetricTile(
-                    title: "Kept Hand WR",
+                    title: "Kept Hand Win Rate",
                     value: report.keptHand.total > 0 ? report.keptHand.winRate.percentFormatted : "—",
                     subtitle: report.keptHand.total > 0 ? report.keptHand.recordString : "Log more games",
-                    tint: report.keptHand.total > 0 && report.keptHand.winRate >= 0.5 ? .green : .secondary
+                    tint: report.keptHand.total >= 5 && report.keptHand.winRate >= 0.5 ? .green : .secondary
                 )
             }
         }
@@ -114,16 +119,25 @@ struct MatchPerformanceSection: View {
 
     private var deckLeaderboardCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 6) {
                 Label("Top Decks", systemImage: "trophy.fill")
                     .font(.headline)
+                InfoPopoverButton(
+                    title: "Top Decks Ranking",
+                    message: "Decks are ranked by their conservative win-rate floor (Wilson lower bound) so a deck with 7-3 ranks above a lucky 1-0. The shaded band shows each deck's likely true win-rate range and the dot shows its observed win rate."
+                )
                 Spacer()
-                Text("Best win rate & volume")
+                Text("Ranked by consistency")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
 
             ForEach(Array(report.deckRankings.enumerated()), id: \.element.id) { idx, row in
+                let wrBounds = row.record.wilsonBounds
+                let rowTint: Color = row.record.total < 5
+                    ? .secondary
+                    : (row.record.winRate >= 0.5 ? .green : .red)
+
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 8) {
                         Text("#\(idx + 1)")
@@ -140,12 +154,35 @@ struct MatchPerformanceSection: View {
                             .foregroundStyle(.secondary)
                         Text(row.record.winRate.percentFormatted)
                             .font(.caption.weight(.bold).monospacedDigit())
-                            .foregroundStyle(row.record.winRate >= 0.5 ? .green : .red)
-                            .frame(width: 38, alignment: .trailing)
+                            .foregroundStyle(rowTint)
+                            .frame(minWidth: 38, alignment: .trailing)
                     }
 
-                    ProgressView(value: row.record.winRate)
-                        .tint(row.record.winRate >= 0.5 ? .green : .red)
+                    // Wilson Confidence Range Plot with 50% reference tick + observed Win Rate dot
+                    GeometryReader { geo in
+                        let w = geo.size.width
+                        let lowX = w * CGFloat(wrBounds.lower)
+                        let highX = w * CGFloat(wrBounds.upper)
+                        let obsX = w * CGFloat(row.record.winRate)
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.secondary.opacity(0.14))
+                                .frame(height: 6)
+                            Rectangle()
+                                .fill(Color.secondary.opacity(0.5))
+                                .frame(width: 1.5, height: 12)
+                                .offset(x: w * 0.5 - 0.75)
+                            Capsule()
+                                .fill(rowTint.opacity(0.35))
+                                .frame(width: max(4, highX - lowX), height: 6)
+                                .offset(x: lowX)
+                            Circle()
+                                .fill(rowTint)
+                                .frame(width: 9, height: 9)
+                                .offset(x: max(0, min(w - 9, obsX - 4.5)))
+                        }
+                    }
+                    .frame(height: 12)
 
                     HStack(spacing: 12) {
                         Text("1st: \(row.goingFirst.total > 0 ? "\(row.goingFirst.winRate.percentFormatted) (\(row.goingFirst.recordString))" : "—")")
@@ -164,19 +201,29 @@ struct MatchPerformanceSection: View {
     }
 
     private var winRateTrendChart: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let showRollingTen = report.trend.count >= 10
+        let xMax = max(2, report.trend.count)
+        let xTicks: [Int] = {
+            if xMax <= 6 { return Array(1...xMax) }
+            let strideVal = max(1, Int((Double(xMax) / 5.0).rounded()))
+            var ticks = Array(stride(from: 1, through: xMax, by: strideVal))
+            if ticks.last != xMax { ticks.append(xMax) }
+            return ticks
+        }()
+
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Win Rate Trend")
                     .font(.headline)
                 Spacer()
-                Text("Solid: Overall · Dashed: Last 10")
-                    .font(.caption2)
+                Text("\(report.trend.count) games")
+                    .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
 
             Chart {
                 RuleMark(y: .value("50%", 50))
-                    .foregroundStyle(.secondary.opacity(0.4))
+                    .foregroundStyle(.secondary.opacity(0.45))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
 
                 ForEach(report.trend) { point in
@@ -186,16 +233,17 @@ struct MatchPerformanceSection: View {
                         series: .value("Series", "Overall")
                     )
                     .foregroundStyle(Color.accentColor)
+                    .lineStyle(StrokeStyle(lineWidth: 2.2))
                     .interpolationMethod(.monotone)
 
-                    if report.trend.count >= 5 {
+                    if showRollingTen && point.matchIndex >= 10 {
                         LineMark(
                             x: .value("Game", point.matchIndex),
-                            y: .value("Rolling 10", point.rollingTenWinRate * 100),
+                            y: .value("Last 10", point.rollingTenWinRate * 100),
                             series: .value("Series", "Last 10")
                         )
-                        .foregroundStyle(Color.orange.opacity(0.8))
-                        .lineStyle(StrokeStyle(lineWidth: 1.8, dash: [4, 3]))
+                        .foregroundStyle(Color.indigo)
+                        .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 3]))
                         .interpolationMethod(.monotone)
                     }
 
@@ -204,14 +252,54 @@ struct MatchPerformanceSection: View {
                         y: .value("Win Rate", point.cumulativeWinRate * 100)
                     )
                     .foregroundStyle(point.outcome.accentColor)
-                    .symbol(by: .value("Result", point.outcome.displayName))
-                    .symbolSize(38)
+                    .symbolSize(36)
+                }
+            }
+            .chartXScale(domain: 1...xMax)
+            .chartXAxis {
+                AxisMarks(values: xTicks) { val in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let idx = val.as(Int.self) {
+                            Text("#\(idx)")
+                                .font(.caption2.monospacedDigit())
+                        }
+                    }
                 }
             }
             .chartYScale(domain: 0...100)
-            .chartYAxisLabel("%")
-            .chartLegend(position: .bottom)
+            .chartYAxis {
+                AxisMarks(position: .leading, values: [0, 25, 50, 75, 100]) { val in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let pct = val.as(Int.self) {
+                            Text("\(pct)%")
+                                .font(.caption2.monospacedDigit())
+                        }
+                    }
+                }
+            }
+            .chartLegend(.hidden)
             .frame(height: 165)
+
+            // Unified custom legend with exact colors & strokes
+            WrappingChipLayout(spacing: 12, lineSpacing: 4) {
+                Label("Overall", systemImage: "minus")
+                    .foregroundStyle(Color.accentColor)
+                if showRollingTen {
+                    Label("Last 10", systemImage: "ellipsis")
+                        .foregroundStyle(Color.indigo)
+                }
+                Label("Win", systemImage: "circle.fill")
+                    .foregroundStyle(.green)
+                Label("Loss", systemImage: "circle.fill")
+                    .foregroundStyle(.red)
+                if report.trend.contains(where: { $0.outcome == .draw }) {
+                    Label("Draw", systemImage: "circle.fill")
+                        .foregroundStyle(.orange)
+                }
+            }
+            .font(.caption2.weight(.semibold))
         }
         .padding(14)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -222,27 +310,28 @@ struct MatchPerformanceSection: View {
             Text("1st vs 2nd & Mulligans")
                 .font(.headline)
 
-            splitRow(label: "Going 1st", split: report.goingFirst, tint: .blue)
-            splitRow(label: "Going 2nd", split: report.goingSecond, tint: .teal)
-            Divider()
-            splitRow(label: "Kept Hand", split: report.keptHand, tint: .green)
-            splitRow(label: "Mulliganed", split: report.withMulligan, tint: .orange)
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                splitGridRow(label: "Going 1st", split: report.goingFirst, tint: .blue)
+                splitGridRow(label: "Going 2nd (EX)", split: report.goingSecond, tint: .teal)
+                Divider()
+                splitGridRow(label: "Kept Hand", split: report.keptHand, tint: .green)
+                splitGridRow(label: "Mulliganed", split: report.withMulligan, tint: .orange)
+            }
         }
         .padding(14)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private func splitRow(label: String, split: RecordSplit, tint: Color) -> some View {
-        HStack {
+    private func splitGridRow(label: String, split: RecordSplit, tint: Color) -> some View {
+        GridRow {
             Text(label)
-                .font(.subheadline.weight(.medium))
-                .frame(width: 92, alignment: .leading)
+                .font(.caption.weight(.medium))
             ProgressView(value: split.total > 0 ? split.winRate : 0)
                 .tint(tint)
             Text(split.total > 0 ? "\(split.winRate.percentFormatted) (\(split.recordString))" : "—")
                 .font(.caption.weight(.semibold).monospacedDigit())
-                .frame(width: 92, alignment: .trailing)
                 .foregroundStyle(split.total > 0 ? .primary : .secondary)
+                .gridColumnAlignment(.trailing)
         }
     }
 
@@ -269,9 +358,12 @@ struct MatchPerformanceSection: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(rows) { row in
+                    let matchupTint: Color = row.record.total < 5
+                        ? .secondary
+                        : (row.record.winRate >= 0.5 ? .green : .red)
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 6) {
-                            ColorPipStack(colors: row.colors, pipSize: 10)
+                            ColorPipStack(colors: row.colors, pipSize: 14)
                             Text(row.label)
                                 .font(.subheadline.weight(.semibold))
                                 .lineLimit(1)
@@ -282,11 +374,18 @@ struct MatchPerformanceSection: View {
                                 .foregroundStyle(.secondary)
                             Text(row.record.winRate.percentFormatted)
                                 .font(.caption.weight(.bold).monospacedDigit())
-                                .foregroundStyle(row.record.winRate >= 0.5 ? .green : .red)
-                                .frame(width: 38, alignment: .trailing)
+                                .foregroundStyle(matchupTint)
+                                .frame(minWidth: 38, alignment: .trailing)
                         }
-                        ProgressView(value: row.record.winRate)
-                            .tint(row.record.winRate >= 0.5 ? .green : .red)
+                        GeometryReader { geo in
+                            let w = geo.size.width
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.secondary.opacity(0.14)).frame(height: 6)
+                                Capsule().fill(matchupTint).frame(width: max(0, w * CGFloat(row.record.winRate)), height: 6)
+                                Rectangle().fill(Color.secondary.opacity(0.5)).frame(width: 1.5, height: 10).offset(x: w * 0.5 - 0.75)
+                            }
+                        }
+                        .frame(height: 10)
 
                         HStack(spacing: 12) {
                             Text("1st: \(row.goingFirst.total > 0 ? "\(row.goingFirst.winRate.percentFormatted) (\(row.goingFirst.recordString))" : "—")")
@@ -304,10 +403,10 @@ struct MatchPerformanceSection: View {
     }
 
     private func gameCountPill(_ count: Int) -> some View {
-        Text("\(count)g")
-            .font(.system(size: 9, weight: .bold).monospacedDigit())
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1.5)
+        Text("\(count) \(count == 1 ? "game" : "games")")
+            .font(.caption2.weight(.semibold).monospacedDigit())
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
             .foregroundStyle(.secondary)
             .background(Color.secondary.opacity(0.14), in: Capsule())
     }
@@ -317,16 +416,20 @@ struct MatchPerformanceSection: View {
             Text("Performance by Deck Version")
                 .font(.headline)
 
-            ForEach(report.byVersion) { row in
-                HStack {
-                    Text("v\(row.versionNumber)")
-                        .font(.subheadline.weight(.bold).monospacedDigit())
-                        .frame(width: 44, alignment: .leading)
-                    ProgressView(value: row.record.winRate)
-                        .tint(row.record.winRate >= 0.5 ? .green : .red)
-                    Text("\(row.record.winRate.percentFormatted) (\(row.record.recordString))")
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .frame(width: 96, alignment: .trailing)
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                ForEach(report.byVersion) { row in
+                    let verTint: Color = row.record.total < 5
+                        ? .secondary
+                        : (row.record.winRate >= 0.5 ? .green : .red)
+                    GridRow {
+                        Text("v\(row.versionNumber)")
+                            .font(.subheadline.weight(.bold).monospacedDigit())
+                        ProgressView(value: row.record.winRate)
+                            .tint(verTint)
+                        Text("\(row.record.winRate.percentFormatted) (\(row.record.recordString))")
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .gridColumnAlignment(.trailing)
+                    }
                 }
             }
         }
@@ -341,6 +444,9 @@ struct MatchPerformanceSection: View {
 
             ForEach(report.keyCards.prefix(6)) { row in
                 let card = catalog.card(for: row.cardCode)
+                let cardTint: Color = row.record.total < 5
+                    ? .secondary
+                    : (row.record.winRate >= 0.5 ? .green : .red)
                 HStack(spacing: 10) {
                     if let card {
                         CardArtworkView(imageName: card.defaultVariant.imageName, size: .thumbnail, cornerRadius: 5)
@@ -356,7 +462,7 @@ struct MatchPerformanceSection: View {
                     Spacer()
                     Text("\(row.record.recordString) · \(row.record.winRate.percentFormatted)")
                         .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(row.record.winRate >= 0.5 ? .green : .orange)
+                        .foregroundStyle(cardTint)
                 }
             }
         }

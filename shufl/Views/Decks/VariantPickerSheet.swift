@@ -56,16 +56,19 @@ struct VariantPickerSheet: View {
 
                             Spacer()
 
-                            HStack(spacing: 12) {
+                            HStack(spacing: 4) {
                                 Button {
                                     deck.addCard(card, variant: variant, quantity: -1, section: section, in: modelContext)
                                 } label: {
                                     Image(systemName: "minus.circle.fill")
-                                        .font(.title3)
+                                        .font(.title2)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(currentQty > 0 ? Color.secondary : Color.secondary.opacity(0.25))
                                 .disabled(currentQty == 0)
+                                .accessibilityLabel("Remove 1 copy of \(variant.displayRarity)")
 
                                 Text("\(currentQty)")
                                     .font(.headline.monospacedDigit())
@@ -75,10 +78,13 @@ struct VariantPickerSheet: View {
                                     deck.addCard(card, variant: variant, quantity: 1, section: section, in: modelContext)
                                 } label: {
                                     Image(systemName: "plus.circle.fill")
-                                        .font(.title3)
+                                        .font(.title2)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(Color.accentColor)
+                                .accessibilityLabel("Add 1 copy of \(variant.displayRarity)")
                             }
                         }
                         .padding(.vertical, 4)

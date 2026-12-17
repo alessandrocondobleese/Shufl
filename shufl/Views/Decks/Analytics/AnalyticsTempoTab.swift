@@ -191,6 +191,8 @@ struct AnalyticsTempoTab: View {
     private func turnOrderEdgeCard(first: MonteCarloReport, second: MonteCarloReport) -> some View {
         let firstT1 = first.turnMetrics(1)?.unitPlayableRate ?? 0
         let secondT1 = second.turnMetrics(1)?.unitPlayableRate ?? 0
+        let firstT2U = first.turnMetrics(2)?.unitPlayableRate ?? 0
+        let secondT2U = second.turnMetrics(2)?.unitPlayableRate ?? 0
         let firstBrick = first.postMulliganBrickRate
         let secondBrick = second.postMulliganBrickRate
         let linkTurn = min(earliestLinkTurn(in: first), earliestLinkTurn(in: second))
@@ -198,14 +200,19 @@ struct AnalyticsTempoTab: View {
         let secondLink = second.turnMetrics(linkTurn)?.onCurveLinkRate ?? 0
 
         let recommendation: String = {
-            if secondBrick + 0.04 < firstBrick || secondT1 > firstT1 + 0.15 {
-                return "EX Resource gives a smoother early curve Going 2nd."
+            let brickEdge2nd = firstBrick - secondBrick
+            let t2Edge2nd = secondT2U - firstT2U
+            let linkEdge2nd = deckHasLinks ? (secondLink - firstLink) : 0
+            if brickEdge2nd >= 0.04 || (t2Edge2nd >= 0.08 && brickEdge2nd >= 0) || linkEdge2nd >= 0.08 {
+                return "EX Resource gives a smoother early curve and faster pressure Going 2nd."
             }
-            if firstBrick + 0.03 < secondBrick {
+            if brickEdge2nd <= -0.03 || (firstT1 >= 0.45 && firstT2U >= secondT2U - 0.03) {
                 return "Extra card draw gives a stronger start Going 1st."
             }
-            return "Balanced curve — choose based on the matchup."
+            return "Balanced curve — choose Going 1st or 2nd based on the matchup."
         }()
+
+        let goalShort = mulliganStrategy == .none ? "T2 play" : mulliganStrategy.shortName
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -221,16 +228,18 @@ struct AnalyticsTempoTab: View {
 
             HStack(spacing: 8) {
                 StatMetricTile(
-                    title: "Going 1st",
-                    value: "\(Int(((1 - firstBrick) * 100).rounded()))% playable",
-                    subtitle: "T1 Unit \(firstT1.percentFormatted)" + (deckHasLinks ? " · T\(linkTurn) Link \(firstLink.percentFormatted)" : ""),
-                    tint: .blue
+                    title: "Going 1st (\(goalShort))",
+                    value: (1 - firstBrick).percentFormatted,
+                    subtitle: "T1 Unit \(firstT1.percentFormatted) · T2 Unit \(firstT2U.percentFormatted)" + (deckHasLinks ? " · T\(linkTurn) Link \(firstLink.percentFormatted)" : ""),
+                    tint: .blue,
+                    surface: .nested
                 )
                 StatMetricTile(
                     title: "Going 2nd (EX)",
-                    value: "\(Int(((1 - secondBrick) * 100).rounded()))% playable",
-                    subtitle: "T1 Unit \(secondT1.percentFormatted)" + (deckHasLinks ? " · T\(linkTurn) Link \(secondLink.percentFormatted)" : ""),
-                    tint: .orange
+                    value: (1 - secondBrick).percentFormatted,
+                    subtitle: "T1 Unit \(secondT1.percentFormatted) · T2 Unit \(secondT2U.percentFormatted)" + (deckHasLinks ? " · T\(linkTurn) Link \(secondLink.percentFormatted)" : ""),
+                    tint: .teal,
+                    surface: .nested
                 )
             }
         }
@@ -283,31 +292,45 @@ struct AnalyticsTempoTab: View {
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
 
-            GeometryReader { geo in
-                HStack(spacing: 2) {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(verdict.tint)
-                        .frame(width: max(0, min(geo.size.width, geo.size.width * playableStartRate)))
-                    if sim.postMulliganBrickRate > 0.005 {
+            VStack(alignment: .leading, spacing: 5) {
+                // Consistent semantic encoding: hit segment is ALWAYS green/blue, missed/brick segment is ALWAYS red!
+                GeometryReader { geo in
+                    HStack(spacing: 2) {
                         RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(Color.red.opacity(0.35))
+                            .fill(Color.green.opacity(0.85))
+                            .frame(width: max(0, min(geo.size.width, geo.size.width * playableStartRate)))
+                        if sim.postMulliganBrickRate > 0.005 {
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(Color.red.opacity(0.85))
+                        }
                     }
                 }
+                .frame(height: 10)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+
+                HStack {
+                    Label("\(playableStartRate.percentFormatted) hit", systemImage: "circle.fill")
+                        .foregroundStyle(.green)
+                    Spacer()
+                    Label("\(sim.postMulliganBrickRate.percentFormatted) miss", systemImage: "circle.fill")
+                        .foregroundStyle(.red)
+                }
+                .font(.caption2.weight(.semibold).monospacedDigit())
             }
-            .frame(height: 10)
-            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 10)], spacing: 10) {
                 StatMetricTile(
                     title: missedTitle,
                     value: sim.postMulliganBrickRate.precisePercentFormatted,
                     subtitle: missedSub,
-                    tint: verdict.tint
+                    tint: verdict.tint,
+                    surface: .nested
                 )
                 StatMetricTile(
                     title: "Hands Mulliganed",
                     value: sim.mulliganTriggerRate.precisePercentFormatted,
-                    subtitle: mulliganFrequency
+                    subtitle: mulliganFrequency,
+                    surface: .nested
                 )
             }
         }
@@ -349,18 +372,36 @@ struct AnalyticsTempoTab: View {
                                 .foregroundStyle(barTint)
                         }
 
-                        ProgressView(value: row.anyPlayableRate)
-                            .tint(barTint)
-
-                        HStack(spacing: 12) {
-                            Label("Unit ready: \(row.unitPlayableRate.percentFormatted)", systemImage: "shield.lefthalf.filled")
-                                .foregroundStyle(.secondary)
-                            if deckHasLinks {
-                                Label("Link ready: \(row.onCurveLinkRate.percentFormatted)", systemImage: "link")
-                                    .foregroundStyle(row.onCurveLinkRate > 0 ? .orange : .secondary)
+                        // Layered bullet bar: Any Play (light), Unit Ready (solid blue), Link Ready (purple overlay)
+                        GeometryReader { geo in
+                            let w = geo.size.width
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.secondary.opacity(0.14))
+                                Capsule()
+                                    .fill(barTint.opacity(0.32))
+                                    .frame(width: max(0, w * CGFloat(row.anyPlayableRate)))
+                                Capsule()
+                                    .fill(Color.blue.opacity(0.85))
+                                    .frame(width: max(0, w * CGFloat(row.unitPlayableRate)))
+                                if deckHasLinks && row.onCurveLinkRate > 0 {
+                                    Capsule()
+                                        .fill(Color.purple)
+                                        .frame(width: max(3, w * CGFloat(row.onCurveLinkRate)), height: 5)
+                                }
                             }
                         }
-                        .font(.caption2.monospacedDigit())
+                        .frame(height: 10)
+
+                        HStack(spacing: 12) {
+                            Label("Unit: \(row.unitPlayableRate.percentFormatted)", systemImage: "shield.lefthalf.filled")
+                                .foregroundStyle(.blue)
+                            if deckHasLinks {
+                                Label("Link: \(row.onCurveLinkRate.percentFormatted)", systemImage: "link")
+                                    .foregroundStyle(row.onCurveLinkRate > 0 ? .purple : .secondary)
+                            }
+                        }
+                        .font(.caption2.weight(.medium).monospacedDigit())
                     }
 
                     if row.turn < 5 {
@@ -469,18 +510,21 @@ struct AnalyticsTempoTab: View {
                         title: "Slow Hands",
                         before: swap.baseline.postMulliganBrickRate,
                         after: swap.candidate.postMulliganBrickRate,
+                        sig: swap.brickSig,
                         lowerIsBetter: true
                     )
                     deltaTile(
                         title: "Turn 2 Unit",
                         before: swap.baseline.turnMetrics(2)?.unitPlayableRate ?? 0,
                         after: swap.candidate.turnMetrics(2)?.unitPlayableRate ?? 0,
+                        sig: nil,
                         lowerIsBetter: false
                     )
                     deltaTile(
                         title: "Turn 2 Any Play",
                         before: swap.baseline.turnMetrics(2)?.anyPlayableRate ?? 0,
                         after: swap.candidate.turnMetrics(2)?.anyPlayableRate ?? 0,
+                        sig: swap.t2PlayableSig,
                         lowerIsBetter: false
                     )
                     if deckHasLinks {
@@ -488,6 +532,7 @@ struct AnalyticsTempoTab: View {
                             title: "Turn \(linkTurn) Link",
                             before: swap.baseline.turnMetrics(linkTurn)?.onCurveLinkRate ?? 0,
                             after: swap.candidate.turnMetrics(linkTurn)?.onCurveLinkRate ?? 0,
+                            sig: linkTurn == 3 ? swap.t3LinkSig : nil,
                             lowerIsBetter: false
                         )
                     }
@@ -508,15 +553,27 @@ struct AnalyticsTempoTab: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private func deltaTile(title: String, before: Double, after: Double, lowerIsBetter: Bool) -> some View {
+    private func deltaTile(
+        title: String,
+        before: Double,
+        after: Double,
+        sig: PairedSwapSignificance?,
+        lowerIsBetter: Bool
+    ) -> some View {
         let delta = after - before
-        let improved = lowerIsBetter ? (delta < -0.004) : (delta > 0.004)
-        let worsened = lowerIsBetter ? (delta > 0.004) : (delta < -0.004)
+        let isStatSig = sig?.isSignificant ?? (abs(delta) >= 0.005)
+        let improved = isStatSig && (lowerIsBetter ? (delta < -0.002) : (delta > 0.002))
+        let worsened = isStatSig && (lowerIsBetter ? (delta > 0.002) : (delta < -0.002))
         let tint: Color = improved ? .green : (worsened ? .red : .secondary)
-        let verdict = improved ? "Better" : (worsened ? "Worse" : "Same")
-        let sign = delta >= 0 ? "+" : ""
-        let subtitle = "\(before.percentFormatted) → \(after.percentFormatted) (\(sign)\(String(format: "%.1f%%", delta * 100)) · \(verdict))"
-        return StatMetricTile(title: title, value: after.precisePercentFormatted, subtitle: subtitle, tint: tint)
+        let verdict = improved ? "Better" : (worsened ? "Worse" : "No change")
+        let subtitle = "\(before.precisePercentFormatted) → \(after.precisePercentFormatted)\n\(delta.ppDeltaFormatted) · \(verdict)"
+        return StatMetricTile(
+            title: title,
+            value: after.precisePercentFormatted,
+            subtitle: subtitle,
+            tint: tint,
+            surface: .nested
+        )
     }
 
     private func runWhatIfSwap() {

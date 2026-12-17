@@ -91,7 +91,7 @@ struct CardDetailSheet: View {
                                 ForEach(decks) { deck in
                                     Button {
                                         deck.addCard(card, variant: activeVariant, quantity: 1, in: modelContext)
-                                        addedToast = "Added \(activeVariant.displayRarity) to \(deck.name)"
+                                        addedToast = "Added \(card.name) to \(deck.name)"
                                     } label: {
                                         let qty = deck.totalQuantity(for: card.code)
                                         Label(qty > 0 ? "\(deck.name) (\(qty))" : deck.name, systemImage: "plus.circle")
@@ -207,7 +207,7 @@ struct CardDetailSheet: View {
 
             if card.variants.count > 1 {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Artwork Variants (\(card.variants.count)) — Tap to preview")
+                    Text("Artwork (\(card.variants.count))")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -233,9 +233,9 @@ struct CardDetailSheet: View {
                                                 )
                                             if variantDeckQty > 0 {
                                                 Text("\(variantDeckQty)×")
-                                                    .font(.system(size: 9, weight: .bold).monospacedDigit())
+                                                    .font(.caption2.weight(.bold).monospacedDigit())
                                                     .padding(.horizontal, 4)
-                                                    .padding(.vertical, 1.5)
+                                                    .padding(.vertical, 1)
                                                     .foregroundStyle(.white)
                                                     .background(Color.accentColor, in: Capsule())
                                                     .padding(3)
@@ -282,29 +282,35 @@ struct CardDetailSheet: View {
                         .foregroundStyle(section == .main && totalInSection > 4 ? Color.red : Color.secondary)
                 }
                 Spacer()
-                HStack(spacing: 12) {
+                HStack(spacing: 4) {
                     Button {
                         deck.addCard(card, variant: activeVariant, quantity: -1, section: section, in: modelContext)
                     } label: {
                         Image(systemName: "minus.circle.fill")
                             .font(.title2)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(currentVariantQty > 0 ? Color.secondary : Color.secondary.opacity(0.25))
                     .disabled(currentVariantQty == 0)
+                    .accessibilityLabel("Remove 1 copy")
 
                     Text("\(currentVariantQty)")
                         .font(.headline.monospacedDigit())
-                        .frame(minWidth: 20)
+                        .frame(minWidth: 22)
 
                     Button {
                         deck.addCard(card, variant: activeVariant, quantity: 1, section: section, in: modelContext)
                     } label: {
                         Image(systemName: "plus.circle.fill")
                             .font(.title2)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.accentColor)
+                    .accessibilityLabel("Add 1 copy")
                 }
             }
 
@@ -313,7 +319,7 @@ struct CardDetailSheet: View {
                     switchAllCopies(in: deck, section: section, to: activeVariant)
                     addedToast = "Switched \(totalInSection)× to \(activeVariant.displayRarity)"
                 } label: {
-                    Label("Use \(activeVariant.displayRarity) Artwork for All \(totalInSection)×", systemImage: "photo.on.rectangle.angled")
+                    Label("Use \(activeVariant.displayRarity) for All \(totalInSection)×", systemImage: "photo.on.rectangle.angled")
                         .font(.caption.weight(.semibold))
                         .frame(maxWidth: .infinity)
                 }
@@ -436,12 +442,12 @@ struct CardDetailSheet: View {
 
             if !card.keywords.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Keywords")
+                    Text("Keywords (Tap to explain)")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     WrappingChipLayout(spacing: 6, lineSpacing: 6) {
                         ForEach(card.keywords) { kw in
-                            CardBadgePill(label: kw.displayLabel, tint: .indigo)
+                            KeywordGlossaryPill(keyword: kw)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -470,8 +476,14 @@ struct CardDetailSheet: View {
 
     private var linkSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Link Requirement", systemImage: "link")
-                .font(.headline)
+            HStack(spacing: 6) {
+                Label("Link Requirement", systemImage: "link")
+                    .font(.headline)
+                InfoPopoverButton(
+                    title: "Pair vs. Link",
+                    message: "Any Pilot can Pair with a Unit for bonus stats. When a Pilot matches the Unit's Link requirement, it becomes a Link Unit — allowing it to attack on the turn it is deployed and triggering [When Linked] / [During Link] effects."
+                )
+            }
 
             Text(card.link.displaySummary)
                 .font(.subheadline.weight(.semibold))
@@ -480,7 +492,7 @@ struct CardDetailSheet: View {
             if !matchingLinkPilots.isEmpty {
                 let displayedPilots = showAllLinkMatches ? matchingLinkPilots : Array(matchingLinkPilots.prefix(12))
                 HStack {
-                    Text("Compatible Pilots in Catalog (\(matchingLinkPilots.count))")
+                    Text("Compatible Pilots (\(matchingLinkPilots.count))")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -656,6 +668,66 @@ struct CardDetailSheet: View {
                     .padding(.vertical, 4)
                 }
             }
+        }
+    }
+}
+
+private struct KeywordGlossaryPill: View {
+    let keyword: CardKeyword
+    @State private var isPresented = false
+
+    private var explanation: String {
+        switch keyword.name {
+        case .blocker:
+            return "You may rest this Unit during your opponent's attack to redirect the attack to this Unit."
+        case .highManeuver:
+            return "Cannot be blocked by opponent's Units with <Blocker>."
+        case .breach:
+            let dmg = keyword.value ?? 1
+            return "When this Unit destroys an enemy Unit in battle, deal \(dmg) damage to the top card of the opponent's Shield area."
+        case .firstStrike:
+            return "Deals battle damage first when attacking; if the defending Unit is destroyed, this Unit takes no battle damage."
+        case .repair:
+            let heal = keyword.value ?? 1
+            return "At the end of your turn, this Unit recovers \(heal) HP."
+        case .suppression:
+            return "Damages 2 Shields simultaneously when attacking the opponent directly."
+        case .support:
+            let bonus = keyword.value ?? 1
+            return "Rest this Unit during your Main Phase to give another friendly Unit +\(bonus) AP this turn."
+        }
+    }
+
+    var body: some View {
+        Button {
+            isPresented.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Text(keyword.displayLabel)
+                Image(systemName: "info.circle")
+                    .font(.caption2)
+            }
+            .font(.caption2.weight(.semibold).monospacedDigit())
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .foregroundStyle(.indigo)
+            .background(Color.indigo.opacity(0.14), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Explain \(keyword.displayLabel)")
+        .popover(isPresented: $isPresented) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(keyword.displayLabel)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.indigo)
+                Text(explanation)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .frame(maxWidth: 260)
+            .presentationCompactAdaptation(.popover)
         }
     }
 }

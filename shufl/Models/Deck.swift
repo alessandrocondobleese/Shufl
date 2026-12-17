@@ -21,6 +21,9 @@ final class Deck {
     @Relationship(deleteRule: .nullify, inverse: \MatchRecord.deck)
     var matches: [MatchRecord]? = []
 
+    @Relationship(deleteRule: .nullify, inverse: \MulliganTrainingSample.deck)
+    var mulliganSamples: [MulliganTrainingSample]? = []
+
     init(
         name: String = "Untitled Deck",
         notes: String = "",
@@ -46,6 +49,9 @@ final class Deck {
     }
     var safeMatches: [MatchRecord] {
         (matches ?? []).sorted { $0.playedAt > $1.playedAt }
+    }
+    var safeMulliganSamples: [MulliganTrainingSample] {
+        (mulliganSamples ?? []).sorted { $0.createdAt > $1.createdAt }
     }
 
     var snapshotEntries: [SnapshotCardEntry] {

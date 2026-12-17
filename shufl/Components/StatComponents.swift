@@ -15,7 +15,8 @@ struct InfoPopoverButton: View {
             Image(systemName: "questionmark.circle")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-                .frame(width: 28, height: 28)
+                .frame(minWidth: 36, minHeight: 36)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Explain \(title)")
@@ -26,11 +27,11 @@ struct InfoPopoverButton: View {
                         popoverContent
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
-                    .presentationDetents([.height(220), .medium])
+                    .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
                 } else {
                     popoverContent
-                        .frame(width: 320, alignment: .topLeading)
+                        .frame(width: 340, alignment: .topLeading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -68,23 +69,33 @@ struct InfoPopoverButton: View {
 
 struct ColorPip: View {
     let color: GundamColor
-    var size: CGFloat = 10
+    var size: CGFloat = 12
+    var showCode: Bool = false
 
     var body: some View {
-        Circle()
-            .fill(color.swiftUIColor)
-            .overlay(
-                Circle()
-                    .strokeBorder(.primary.opacity(color == .white ? 0.35 : 0.15), lineWidth: 1)
-            )
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
+        ZStack {
+            Circle()
+                .fill(color.swiftUIColor)
+                .overlay(
+                    Circle()
+                        .strokeBorder(color.contrastStrokeColor, lineWidth: color == .white ? 1.25 : 0.85)
+                )
+            if showCode {
+                Text(color.shortCode)
+                    .font(.caption2.weight(.black))
+                    .minimumScaleFactor(0.6)
+                    .foregroundStyle(color.badgeForeground)
+            }
+        }
+        .frame(width: showCode ? max(size, 18) : size, height: showCode ? max(size, 18) : size)
+        .accessibilityHidden(true)
     }
 }
 
 struct ColorPipStack: View {
     let colors: [GundamColor]
-    var pipSize: CGFloat = 12
+    var pipSize: CGFloat = 14
+    var showCodes: Bool = true
 
     var body: some View {
         HStack(spacing: 4) {
@@ -94,13 +105,7 @@ struct ColorPipStack: View {
                     .frame(width: pipSize, height: pipSize)
             } else {
                 ForEach(colors) { color in
-                    Circle()
-                        .fill(color.swiftUIColor)
-                        .overlay(
-                            Circle()
-                                .strokeBorder(.primary.opacity(color == .white ? 0.35 : 0.15), lineWidth: 1)
-                        )
-                        .frame(width: pipSize, height: pipSize)
+                    ColorPip(color: color, size: pipSize, showCode: showCodes && pipSize >= 14)
                 }
             }
         }
@@ -111,6 +116,7 @@ struct ColorPipStack: View {
 
 struct ValidityBadge: View {
     let report: DeckValidationReport
+    var showsDisclosureIndicator: Bool = false
 
     var body: some View {
         HStack(spacing: 4) {
@@ -119,7 +125,7 @@ struct ValidityBadge: View {
             Text(report.statusSummary)
                 .font(.caption2.weight(.semibold))
                 .lineLimit(1)
-            if !report.issues.isEmpty {
+            if showsDisclosureIndicator && !report.issues.isEmpty {
                 Image(systemName: "chevron.down")
                     .font(.caption2.weight(.bold))
             }
@@ -138,10 +144,16 @@ struct ValidityBadge: View {
 }
 
 struct StatMetricTile: View {
+    enum SurfaceStyle {
+        case card
+        case nested
+    }
+
     let title: String
     let value: String
     var subtitle: String? = nil
     var tint: Color = .primary
+    var surface: SurfaceStyle = .card
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -157,7 +169,7 @@ struct StatMetricTile: View {
                 .minimumScaleFactor(0.75)
             if let subtitle {
                 Text(subtitle)
-                    .font(.caption2)
+                    .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -165,7 +177,50 @@ struct StatMetricTile: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(
+            surface == .card
+                ? AnyShapeStyle(.regularMaterial)
+                : AnyShapeStyle(Color.primary.opacity(0.05)),
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(surface == .nested ? Color.primary.opacity(0.08) : Color.clear, lineWidth: 0.75)
+        )
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Unified accessible chip button with consistent height, padding, selection traits, and visual hierarchy.
+struct ShuflChipButton: View {
+    let title: String
+    var systemImage: String? = nil
+    let isSelected: Bool
+    var tint: Color = .accentColor
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.caption2.weight(.semibold))
+                }
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .frame(minHeight: 32)
+            .foregroundStyle(isSelected ? .white : .primary)
+            .background(
+                isSelected ? AnyShapeStyle(tint) : AnyShapeStyle(Color.secondary.opacity(0.12)),
+                in: Capsule()
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -237,9 +292,15 @@ struct CardQuickStatsRow: View {
 struct CompactCurveMiniBar: View {
     let buckets: [CurveBucket]
     let title: String
+    var sharedMaxCount: Int? = nil
 
-    private var maxCount: Int {
-        max(buckets.map(\.totalCount).max() ?? 1, 1)
+    private var effectiveMaxCount: Int {
+        max(sharedMaxCount ?? (buckets.map(\.totalCount).max() ?? 1), 1)
+    }
+
+    private var spokenSummary: String {
+        let nonZero = buckets.filter { $0.totalCount > 0 }.map { "\($0.value): \($0.totalCount)" }
+        return "\(title). " + (nonZero.isEmpty ? "Empty" : nonZero.joined(separator: ", "))
     }
 
     var body: some View {
@@ -249,28 +310,33 @@ struct CompactCurveMiniBar: View {
                 .foregroundStyle(.secondary)
             HStack(alignment: .bottom, spacing: 4) {
                 ForEach(buckets) { bucket in
+                    let barHeight: CGFloat = bucket.totalCount == 0
+                        ? 2
+                        : max(5, CGFloat(bucket.totalCount) / CGFloat(effectiveMaxCount) * 28)
                     VStack(spacing: 2) {
                         if bucket.totalCount > 0 {
                             Text("\(bucket.totalCount)")
-                                .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                                .minimumScaleFactor(0.75)
+                                .lineLimit(1)
                                 .foregroundStyle(.secondary)
                         }
                         RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(bucket.totalCount > 0 ? Color.accentColor : Color.secondary.opacity(0.18))
-                            .frame(
-                                maxWidth: .infinity,
-                                minHeight: 3,
-                                maxHeight: max(3, CGFloat(bucket.totalCount) / CGFloat(maxCount) * 28)
-                            )
+                            .fill(bucket.totalCount > 0 ? Color.accentColor : Color.secondary.opacity(0.15))
+                            .frame(maxWidth: .infinity, minHeight: barHeight, maxHeight: barHeight)
                         Text("\(bucket.value)")
-                            .font(.system(size: 9, weight: .medium).monospacedDigit())
+                            .font(.caption2.weight(.medium).monospacedDigit())
+                            .minimumScaleFactor(0.75)
+                            .lineLimit(1)
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
                 }
             }
-            .frame(height: 52, alignment: .bottom)
+            .frame(height: 58, alignment: .bottom)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenSummary)
     }
 }
 

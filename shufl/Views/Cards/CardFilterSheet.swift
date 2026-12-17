@@ -275,14 +275,14 @@ struct CardFilterSheet: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .foregroundStyle(isSelected ? Color.primary : Color.primary)
+            .foregroundStyle(Color.primary)
             .background(
                 Capsule()
                     .fill(isSelected ? tint.opacity(0.24) : Color.secondary.opacity(0.1))
             )
             .overlay(
                 Capsule()
-                    .strokeBorder(isSelected ? tint : .clear, lineWidth: 1.4)
+                    .strokeBorder(isSelected ? tint : Color.primary.opacity(0.12), lineWidth: isSelected ? 1.5 : 0.75)
             )
         }
         .buttonStyle(.plain)

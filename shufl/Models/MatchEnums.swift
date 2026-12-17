@@ -33,7 +33,7 @@ nonisolated enum TurnOrder: String, CaseIterable, Codable, Hashable, Sendable, I
     var displayName: String {
         switch self {
         case .first: "Going 1st"
-        case .second: "Going 2nd"
+        case .second: "Going 2nd (EX)"
         }
     }
 

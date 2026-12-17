@@ -34,10 +34,10 @@ private struct GeneratedTacticalBriefing {
     @Guide(description: "One concise sentence describing the deck's Gundam TCG identity, speed, and color strategy based strictly on the provided stats.")
     var archetypeSummary: String
 
-    @Guide(description: "1 to 3 short bullet strings highlighting the deck's strongest statistical advantages citing exact provided numbers.")
+    @Guide(description: "1 to 3 short bullet strings highlighting the deck's strongest statistical advantages citing exact provided numbers.", .count(1...3))
     var strengths: [String]
 
-    @Guide(description: "0 to 3 short bullet strings ONLY for genuine weaknesses listed under 'Real Warnings' in the stats. Never turn a good stat or 'None' into a warning. Return an empty list if there are no real warnings.")
+    @Guide(description: "0 to 3 short bullet strings ONLY for genuine weaknesses listed under 'Real Warnings' in the stats. Never turn a good stat or 'None' into a warning. Return an empty list if there are no real warnings.", .maximumCount(3))
     var bottlenecks: [String]
 
     @Guide(description: "One concise actionable mulligan rule when Going 1st (draws on Turn 1, reaches Level L with 5+L cards).")
@@ -46,7 +46,7 @@ private struct GeneratedTacticalBriefing {
     @Guide(description: "One concise actionable mulligan rule when Going 2nd (starts with 1 EX Resource for +1 effective Level/Cost, reaches Level L with 4+L cards).")
     var mulliganGoingSecond: String
 
-    @Guide(description: "2 to 3 specific, actionable deck-tuning suggestions grounded in the provided metrics.")
+    @Guide(description: "2 to 3 specific, actionable deck-tuning suggestions grounded in the provided metrics.", .count(2...3))
     var tuningSuggestions: [String]
 
     @Guide(description: "One short sentence summarizing logged match performance if matches were provided, or an empty string if fewer than 3 matches exist.")
@@ -109,7 +109,17 @@ nonisolated enum TacticalAnalystService {
                     options: GenerationOptions(temperature: 0.2)
                 )
                 let out = response.content
-                let cleanMatchup = out.matchupTakeaway.trimmingCharacters(in: .whitespacesAndNewlines)
+                // Programmatic guard: only surface matchupTakeaway when >= 3 clean matches actually exist,
+                // and strip boilerplate "None" / "No match history" strings.
+                let rawMatchup = out.matchupTakeaway.trimmingCharacters(in: .whitespacesAndNewlines)
+                let cleanMatchup: String? = {
+                    guard (matches?.overall.total ?? 0) >= 3, !rawMatchup.isEmpty else { return nil }
+                    let lower = rawMatchup.lowercased()
+                    if lower == "none" || lower == "none." || lower.contains("no match history") || lower.contains("fewer than 3") {
+                        return nil
+                    }
+                    return rawMatchup
+                }()
                 // Programmatic guard: if there are zero real warnings in the dossier, never display hallucinated warnings.
                 let cleanBottlenecks: [String]
                 if realWarnings.isEmpty {
@@ -139,12 +149,14 @@ nonisolated enum TacticalAnalystService {
                     mulliganGoingFirst: out.mulliganGoingFirst,
                     mulliganGoingSecond: out.mulliganGoingSecond,
                     tuningSuggestions: Array(out.tuningSuggestions.prefix(3)),
-                    matchupTakeaway: cleanMatchup.isEmpty ? nil : cleanMatchup,
+                    matchupTakeaway: cleanMatchup,
                     source: .appleIntelligence,
                     generatedAt: Date()
                 )
             } catch is CancellationError {
                 // Propagate clean fallback without noisy log
+            } catch let genError as LanguageModelSession.GenerationError {
+                logger.notice("FoundationModels generation error (\(String(describing: genError), privacy: .public)); falling back to deterministic engine.")
             } catch {
                 logger.notice("FoundationModels briefing fell back to deterministic engine: \(error.localizedDescription, privacy: .public)")
             }
@@ -204,24 +216,39 @@ nonisolated enum TacticalAnalystService {
         matches: MatchAnalyticsReport?,
         realWarnings: [String]
     ) -> String {
+        let safeDeckName = String(
+            deckName
+                .replacingOccurrences(of: "\n", with: " ")
+                .replacingOccurrences(of: "\r", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(60)
+        )
         let colors = analytics.colorBreakdown.map { "\($0.displayName) \($0.count)" }.joined(separator: ", ")
         let levelBuckets = analytics.levelCurve.filter { $0.totalCount > 0 }.map { "L\($0.value):\($0.totalCount)" }.joined(separator: " ")
+        let unitLevelBuckets = analytics.levelCurve.filter { $0.units > 0 }.map { "L\($0.value):\($0.units)" }.joined(separator: " ")
         let topTraits = analytics.traitCounts.prefix(3).map { "\($0.label)(\($0.count))" }.joined(separator: ", ")
         let topKeywords = analytics.keywordCounts.prefix(3).map { "\($0.keyword.rawValue)(\($0.count))" }.joined(separator: ", ")
+        let topLinkPairs = analytics.linkSynergy.unitSynergies
+            .filter { !$0.isOrphan }
+            .prefix(3)
+            .map { "\($0.unit.name) (Lv.\($0.targetLinkLevel))" }
+            .joined(separator: ", ")
         let t1First = tempoFirst.turnMetrics(1)?.anyPlayableRate ?? 0
         let t2First = tempoFirst.turnMetrics(2)?.anyPlayableRate ?? 0
+        let t2UnitFirst = tempoFirst.turnMetrics(2)?.unitPlayableRate ?? 0
         let t3First = tempoFirst.turnMetrics(3)?.anyPlayableRate ?? 0
         let t3LinkFirst = tempoFirst.turnMetrics(3)?.onCurveLinkRate ?? 0
         let t1Second = tempoSecond.turnMetrics(1)?.anyPlayableRate ?? 0
         let t2Second = tempoSecond.turnMetrics(2)?.anyPlayableRate ?? 0
+        let t2UnitSecond = tempoSecond.turnMetrics(2)?.unitPlayableRate ?? 0
         let t3PlaySecond = tempoSecond.turnMetrics(3)?.anyPlayableRate ?? 0
         let t3LinkSecond = tempoSecond.turnMetrics(3)?.onCurveLinkRate ?? 0
 
         var lines: [String] = [
-            "Deck: \(deckName) (\(analytics.mainDeckCount)/50 cards)",
+            "Deck: \(safeDeckName.isEmpty ? "Untitled Deck" : safeDeckName) (\(analytics.mainDeckCount)/50 cards)",
             "Colors: \(colors)",
             "Composition: \(analytics.unitCount) Units, \(analytics.purePilotCount) Pilots, \(analytics.dualPilotCommandCount) Dual Pilot/Cmd, \(analytics.pureCommandCount) Commands (\(analytics.actionOnlyCommandCount + analytics.dualTimingCommandCount) Action), \(analytics.baseCount) Bases",
-            String(format: "Curve: Avg Level %.1f, Avg Cost %.1f | Levels: %@", analytics.averageLevel, analytics.averageCost, levelBuckets),
+            String(format: "Curve: Avg Level %.1f, Avg Cost %.1f | All Levels: %@ | Unit Levels: %@", analytics.averageLevel, analytics.averageCost, levelBuckets, unitLevelBuckets.isEmpty ? "None" : unitLevelBuckets),
             "Themes: Traits [\(topTraits.isEmpty ? "None" : topTraits)] | Keywords [\(topKeywords.isEmpty ? "None" : topKeywords)]",
             String(format: "Unit Stats: %d Units, Avg AP %.1f / HP %.1f, Stats/Cost %.1f vs Format %.1f",
                    analytics.unitCombatStats.unitCount,
@@ -233,22 +260,24 @@ nonisolated enum TacticalAnalystService {
                    analytics.burstOdds.burstCount,
                    analytics.burstOdds.atLeastOne * 100,
                    analytics.burstOdds.expectedInSixShields),
-            "Links: \(analytics.linkSynergy.totalLinkPairCount) active pairs, \(analytics.linkSynergy.coveredLinkedUnitCopies)/\(analytics.linkSynergy.totalLinkedUnitCopies) Link Units paired, \(analytics.linkSynergy.linkedPilotCopies)/\(analytics.linkSynergy.totalPilotCopies) Pilots paired",
-            String(format: "Going 1st (%d games): Mulligan %.0f%%, Dead hands %.1f%% -> %.1f%%, T1 %.0f%%, T2 %.0f%%, T3 %.0f%%, T3 Link %.0f%%",
+            "Links: \(analytics.linkSynergy.totalLinkPairCount) active pairs (\(topLinkPairs.isEmpty ? "None" : topLinkPairs)), \(analytics.linkSynergy.coveredLinkedUnitCopies)/\(analytics.linkSynergy.totalLinkedUnitCopies) Link Units paired, \(analytics.linkSynergy.unlinkedPilots.count) unpaired Pilots",
+            String(format: "Going 1st (%d games): Mulligan %.0f%%, Dead hands %.1f%% -> %.1f%%, T1 %.0f%%, T2 %.0f%% (T2 Unit %.0f%%), T3 %.0f%%, T3 Link %.0f%%",
                    tempoFirst.iterations,
                    tempoFirst.mulliganTriggerRate * 100,
                    tempoFirst.rawBrickRate * 100,
                    tempoFirst.postMulliganBrickRate * 100,
                    t1First * 100,
                    t2First * 100,
+                   t2UnitFirst * 100,
                    t3First * 100,
                    t3LinkFirst * 100),
-            String(format: "Going 2nd with EX (%d games): Dead hands %.1f%% -> %.1f%%, T1 %.0f%%, T2 %.0f%%, T3 %.0f%%, T3 Link %.0f%%",
+            String(format: "Going 2nd with EX (%d games): Dead hands %.1f%% -> %.1f%%, T1 %.0f%%, T2 %.0f%% (T2 Unit %.0f%%), T3 %.0f%%, T3 Link %.0f%%",
                    tempoSecond.iterations,
                    tempoSecond.rawBrickRate * 100,
                    tempoSecond.postMulliganBrickRate * 100,
                    t1Second * 100,
                    t2Second * 100,
+                   t2UnitSecond * 100,
                    t3PlaySecond * 100,
                    t3LinkSecond * 100),
         ]
@@ -337,12 +366,16 @@ nonisolated enum TacticalAnalystService {
         if analytics.mainDeckCount != 50 {
             bottlenecks.append("Main Deck currently has \(analytics.mainDeckCount)/50 cards.")
         }
+        if analytics.colorBreakdown.filter({ $0.color != nil }).count > 2 {
+            bottlenecks.append("Deck uses more than 2 colors (not tournament legal).")
+        }
         if tempoFirst.postMulliganBrickRate >= 0.12 {
             bottlenecks.append(String(format: "Slow starts going 1st: %.0f%% of hands still have no Turn 2 play even after a mulligan.", tempoFirst.postMulliganBrickRate * 100))
         }
         if !analytics.linkSynergy.orphanUnits.isEmpty {
+            let count = analytics.linkSynergy.orphanUnits.count
             let names = analytics.linkSynergy.orphanUnits.prefix(2).map(\.unit.name).joined(separator: ", ")
-            bottlenecks.append("\(analytics.linkSynergy.orphanUnits.count) Link Unit(s) have no matching Pilot in the deck (\(names)).")
+            bottlenecks.append("\(count) Link Unit\(count == 1 ? "" : "s") \(count == 1 ? "has" : "have") no matching Pilot in the deck (\(names)).")
         }
         if !synergy.underSupportedTraitPayoffs.isEmpty {
             let top = synergy.underSupportedTraitPayoffs[0]
@@ -372,7 +405,8 @@ nonisolated enum TacticalAnalystService {
             suggestions.append("Add matching Pilots for your unpaired Link Units, or swap them for standalone Units.")
         }
         if analytics.linkSynergy.unlinkedPilots.count >= 2 {
-            suggestions.append("Check your \(analytics.linkSynergy.unlinkedPilots.count) unpaired Pilot(s)—matching them to your Link Units boosts Turn 3–4 combos.")
+            let count = analytics.linkSynergy.unlinkedPilots.count
+            suggestions.append("Check your \(count) unpaired Pilot\(count == 1 ? "" : "s")—matching them to your Link Units boosts Turn 3–4 combos.")
         }
         if !synergy.underSupportedTraitPayoffs.isEmpty {
             let top = synergy.underSupportedTraitPayoffs[0]

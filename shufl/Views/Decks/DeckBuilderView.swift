@@ -247,7 +247,7 @@ struct DeckBuilderView: View {
                 Button {
                     showingValidationDetails.toggle()
                 } label: {
-                    ValidityBadge(report: validation)
+                    ValidityBadge(report: validation, showsDisclosureIndicator: true)
                 }
                 .buttonStyle(.plain)
 
@@ -318,9 +318,13 @@ struct DeckBuilderView: View {
                 }
 
                 if (horizontalSizeClass == .regular || showingCompactCurves) && !analytics.levelCurve.isEmpty {
+                    let sharedMax = max(
+                        analytics.levelCurve.map(\.totalCount).max() ?? 1,
+                        analytics.costCurve.map(\.totalCount).max() ?? 1
+                    )
                     HStack(spacing: 12) {
-                        CompactCurveMiniBar(buckets: analytics.levelCurve, title: "Level Curve")
-                        CompactCurveMiniBar(buckets: analytics.costCurve, title: "Cost Curve")
+                        CompactCurveMiniBar(buckets: analytics.levelCurve, title: "Level Curve", sharedMaxCount: sharedMax)
+                        CompactCurveMiniBar(buckets: analytics.costCurve, title: "Cost Curve", sharedMaxCount: sharedMax)
                     }
                 }
             }
@@ -414,8 +418,8 @@ private struct SuggestedTokenCard: View {
                 .lineLimit(1)
                 .foregroundStyle(.primary)
 
-            Text("AP \(token.ap) / HP \(token.hp)")
-                .font(.system(size: 10, weight: .medium).monospacedDigit())
+            Text("\(token.ap)/\(token.hp)")
+                .font(.caption2.weight(.medium).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
 
@@ -448,6 +452,7 @@ private struct DeckEntryRow: View {
     let onPickVariant: () -> Void
 
     @State private var hapticCount = 0
+    @State private var showingOrphanLinkTip = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -459,7 +464,7 @@ private struct DeckEntryRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 5) {
                             if let color = card.color {
-                                ColorPip(color: color, size: 8)
+                                ColorPip(color: color, size: 9)
                             }
                             Text(card.name)
                                 .font(.subheadline.weight(.semibold))
@@ -472,16 +477,35 @@ private struct DeckEntryRow: View {
                                     .accessibilityLabel("Over 4 copy limit")
                             }
                             if isOrphanLinkUnit {
-                                Image(systemName: "link.badge.plus")
-                                    .font(.caption2)
-                                    .foregroundStyle(.orange)
-                                    .accessibilityLabel("No matching Link Pilot in deck")
+                                Button {
+                                    showingOrphanLinkTip.toggle()
+                                } label: {
+                                    Image(systemName: "link.badge.plus")
+                                        .font(.caption2)
+                                        .foregroundStyle(.orange)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Missing Link Pilot")
+                                .popover(isPresented: $showingOrphanLinkTip) {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Label("No Matching Link Pilot", systemImage: "link.badge.plus")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(.orange)
+                                        Text("Requires \(card.link.displaySummary). Add a matching Pilot to activate Link abilities.")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .padding(12)
+                                    .frame(maxWidth: 240)
+                                    .presentationCompactAdaptation(.popover)
+                                }
                             }
                         }
 
-                        HStack(spacing: 5) {
+                        WrappingChipLayout(spacing: 5, lineSpacing: 2) {
                             if !card.isResourceLike && !card.isUnitToken && !card.isEXBase {
-                                Text("L\(card.level)·C\(card.cost)")
+                                Text("Lv.\(card.level)·C\(card.cost)")
                                     .font(.caption2.monospacedDigit())
                                     .foregroundStyle(.secondary)
                             }
@@ -491,16 +515,14 @@ private struct DeckEntryRow: View {
                                     .foregroundStyle(card.isBaseLike ? .teal : (card.isPureCommand ? .purple : .orange))
                             }
                             if card.isDualPilotCommand {
-                                Text(card.pilotName.map { "P/C · \($0)" } ?? "P/C")
+                                Text("Pilot/Cmd")
                                     .font(.caption2.weight(.medium))
                                     .foregroundStyle(.purple)
-                                    .lineLimit(1)
                             }
                             if let topKW = card.keywords.first {
                                 Text(topKW.displayLabel)
                                     .font(.caption2.weight(.medium))
                                     .foregroundStyle(.indigo)
-                                    .lineLimit(1)
                             }
                             if card.hasBurst {
                                 Text("Burst")
@@ -530,7 +552,7 @@ private struct DeckEntryRow: View {
                 } label: {
                     Image(systemName: "minus.circle.fill")
                         .font(.title3)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 40, height: 40)
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
@@ -548,7 +570,7 @@ private struct DeckEntryRow: View {
                 } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.title3)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 40, height: 40)
                         .foregroundStyle(Color.accentColor)
                 }
                 .buttonStyle(.plain)

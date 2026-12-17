@@ -18,7 +18,10 @@ struct PlayTabView: View {
                         onLeaveLive: { onSwitchTab?(.decks) }
                     )
                 case .tabletop2P:
-                    TabletopTwoPlayerView(onEndMatch: { showingFinishSheet = true })
+                    TabletopTwoPlayerView(
+                        onEndMatch: { showingFinishSheet = true },
+                        onLeaveLive: { onSwitchTab?(.decks) }
+                    )
                 }
             } else {
                 PlaySetupView()

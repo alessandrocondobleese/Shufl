@@ -162,22 +162,9 @@ struct AnalyticsOddsTab: View {
             }
             .pickerStyle(.segmented)
 
-            if calcMode != .linkCombo {
-                Picker("Curve Axis", selection: $curveAxisMode) {
-                    ForEach(CurveAxisMode.allCases) { axis in
-                        Text(axis.rawValue).tag(axis)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                Toggle("Include Opening Mulligan in Curve", isOn: $includeMulliganInCurve)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-            }
-
             Text(calcGoingFirst
-                 ? "Going 1st draws on Turn 1 (5 + Level cards seen by Level L)."
-                 : "Going 2nd starts with 1 EX Resource (1 Level ahead early, 4 + Level cards seen by Level L).")
+                 ? "Going 1st draws on Turn 1 (you see 1 extra card at each Level)."
+                 : "Going 2nd starts with 1 EX Resource (reaches each Level 1 turn earlier, with 1 fewer draw).")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -201,16 +188,28 @@ struct AnalyticsOddsTab: View {
                             label: lbl
                         )
                     }
+                    let comparisonPoints: [TurnProbability] = (1...max(6, synergy.targetLinkLevel)).map { level in
+                        let seen = HypergeometricMath.cardsSeenForLevel(level, goingFirst: !calcGoingFirst, population: deckSize)
+                        let lbl = level == synergy.targetLinkLevel ? "Lv.\(level) ★" : "Lv.\(level)"
+                        let p = HypergeometricMath.comboProbability(
+                            population: deckSize,
+                            groupA: synergy.unitCopies,
+                            groupB: synergy.totalMatchingPilotCopies,
+                            draws: seen
+                        )
+                        return TurnProbability(turn: level, effectiveLevel: level, cardsSeen: seen, probability: p, label: lbl)
+                    }
                     let linkProb = levelPoints.first(where: { $0.effectiveLevel == synergy.targetLinkLevel })?.probability ?? 0
-                    let inTen = max(0, min(10, Int((linkProb * 10).rounded())))
                     probabilityOutputBlock(
                         copiesLabel: "\(synergy.unitCopies) Unit + \(synergy.totalMatchingPilotCopies) Pilot (Lv.\(synergy.targetLinkLevel))",
-                        takeaway: "You'll draw both \(synergy.unit.name) and a matching Pilot by Lv.\(synergy.targetLinkLevel) in \(linkProb.percentFormatted) of games (about \(inTen) in 10). ★ marks Link-ready Level.",
+                        takeaway: "You'll draw both \(synergy.unit.name) and a matching Pilot by Lv.\(synergy.targetLinkLevel) in \(linkProb.percentFormatted) of games (\(humanFrequencyPhrase(linkProb))). ★ marks Link-ready Level.",
                         opening: synergy.openingComboOdds,
                         mulligan: synergy.mulliganComboOdds,
                         shieldHits: nil,
                         deckSize: deckSize,
-                        curve: levelPoints
+                        curve: levelPoints,
+                        comparisonCurve: comparisonPoints,
+                        showCurveControls: false
                     )
                 }
             } else {
@@ -249,14 +248,23 @@ struct AnalyticsOddsTab: View {
                         )
                     }
                 }()
+                let comparisonCurve: [TurnProbability]? = curveAxisMode == .byLevel
+                    ? HypergeometricMath.levelByLevelCurve(
+                        population: deckSize,
+                        successes: hits,
+                        goingFirst: !calcGoingFirst,
+                        minimum: calcMinCopies,
+                        maxLevel: 6,
+                        includeMulligan: includeMulliganInCurve
+                    )
+                    : nil
                 let samplePoint = curve.first(where: { $0.turn == 2 }) ?? curve.first
                 let takeawayText: String = {
                     guard hits > 0 else {
                         return "No cards in your Main Deck currently match this selection."
                     }
                     if let pt = samplePoint {
-                        let inTen = max(0, min(10, Int((pt.probability * 10).rounded())))
-                        return "With \(hits) matching card\(hits == 1 ? "" : "s"), you'll draw at least \(calcMinCopies) by \(pt.label) in \(pt.probability.percentFormatted) of games (about \(inTen) in 10)."
+                        return "With \(hits) matching card\(hits == 1 ? "" : "s"), you'll draw at least \(calcMinCopies) by \(pt.label) in \(pt.probability.percentFormatted) of games (\(humanFrequencyPhrase(pt.probability)))."
                     }
                     return "With \(hits) matching card\(hits == 1 ? "" : "s"), you'll open at least \(calcMinCopies) in \(opening.percentFormatted) of hands."
                 }()
@@ -267,7 +275,9 @@ struct AnalyticsOddsTab: View {
                     mulligan: mulligan,
                     shieldHits: hits,
                     deckSize: deckSize,
-                    curve: curve
+                    curve: curve,
+                    comparisonCurve: comparisonCurve,
+                    showCurveControls: true
                 )
             }
         }
@@ -593,7 +603,7 @@ struct AnalyticsOddsTab: View {
                     }
                 } label: {
                     CompactMenuButtonLabel(
-                        title: activeSyn.map { "\($0.unit.name) (\($0.totalMatchingPilotCopies)p)" } ?? "Choose Unit"
+                        title: activeSyn.map { "\($0.unit.name) (\($0.totalMatchingPilotCopies) Pilots)" } ?? "Choose Unit"
                     )
                 }
             }
@@ -606,7 +616,7 @@ struct AnalyticsOddsTab: View {
                 .font(.caption.weight(.medium))
                 .lineLimit(1)
             Image(systemName: "chevron.down")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.caption2.weight(.semibold))
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
@@ -668,6 +678,21 @@ struct AnalyticsOddsTab: View {
         }
     }
 
+    private func humanFrequencyPhrase(_ probability: Double) -> String {
+        if probability >= 0.995 { return "virtually every game" }
+        if probability >= 0.95 { return "nearly every game" }
+        if probability > 0 && probability < 0.05 { return "rare, <1 in 10" }
+        let inTen = max(1, min(9, Int((probability * 10).rounded())))
+        return "about \(inTen) in 10"
+    }
+
+    private struct OddsSeriesPoint: Identifiable {
+        let label: String
+        let series: String
+        let probability: Double
+        var id: String { "\(series)-\(label)" }
+    }
+
     private func probabilityOutputBlock(
         copiesLabel: String,
         takeaway: String,
@@ -675,9 +700,21 @@ struct AnalyticsOddsTab: View {
         mulligan: Double,
         shieldHits: Int?,
         deckSize: Int,
-        curve: [TurnProbability]
+        curve: [TurnProbability],
+        comparisonCurve: [TurnProbability]?,
+        showCurveControls: Bool
     ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let primarySeriesName = calcGoingFirst ? "Going 1st" : "Going 2nd (EX)"
+        let secondarySeriesName = calcGoingFirst ? "Going 2nd (EX)" : "Going 1st"
+        let chartSeries: [OddsSeriesPoint] = {
+            var rows = curve.map { OddsSeriesPoint(label: $0.label, series: primarySeriesName, probability: $0.probability * 100) }
+            if let comp = comparisonCurve {
+                rows.append(contentsOf: comp.map { OddsSeriesPoint(label: $0.label, series: secondarySeriesName, probability: $0.probability * 100) })
+            }
+            return rows
+        }()
+
+        return VStack(alignment: .leading, spacing: 10) {
             Text(takeaway)
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
@@ -686,8 +723,8 @@ struct AnalyticsOddsTab: View {
                 .background(Color.accentColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             HStack(spacing: 10) {
-                StatMetricTile(title: "Opening 5", value: opening.precisePercentFormatted, subtitle: copiesLabel, tint: .blue)
-                StatMetricTile(title: "With Mulligan", value: mulligan.precisePercentFormatted, subtitle: "Redraw opening 5", tint: .green)
+                StatMetricTile(title: "Opening 5", value: opening.precisePercentFormatted, subtitle: copiesLabel, tint: .blue, surface: .nested)
+                StatMetricTile(title: "With Mulligan", value: mulligan.precisePercentFormatted, subtitle: "Redraw opening 5", tint: .green, surface: .nested)
             }
 
             if let hits = shieldHits, hits > 0 {
@@ -700,13 +737,23 @@ struct AnalyticsOddsTab: View {
                 let allTrapped = hits <= 6
                     ? HypergeometricMath.probabilityAllInShields(population: deckSize, copies: hits)
                     : 0
-                HStack(spacing: 8) {
-                    Label("At least 1 in 6 Shields: \(inShields.precisePercentFormatted)", systemImage: "shield.fill")
-                        .foregroundStyle(.pink)
-                    if hits <= 4 {
-                        Spacer()
-                        Text("All \(hits) trapped in Shields: \(allTrapped.precisePercentFormatted)")
-                            .foregroundStyle(.secondary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        Label("At least 1 in 6 Shields: \(inShields.precisePercentFormatted)", systemImage: "shield.fill")
+                            .foregroundStyle(.pink)
+                        if hits <= 4 {
+                            Spacer()
+                            Text("All \(hits) trapped in Shields: \(allTrapped.precisePercentFormatted)")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("At least 1 in 6 Shields: \(inShields.precisePercentFormatted)", systemImage: "shield.fill")
+                            .foregroundStyle(.pink)
+                        if hits <= 4 {
+                            Text("All \(hits) trapped in Shields: \(allTrapped.precisePercentFormatted)")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .font(.caption2.weight(.semibold).monospacedDigit())
@@ -716,30 +763,70 @@ struct AnalyticsOddsTab: View {
                 .background(Color.pink.opacity(0.09), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
 
-            Chart(curve) { point in
-                AreaMark(
-                    x: .value("Turn", point.label),
-                    y: .value("Probability", point.probability * 100)
-                )
-                .foregroundStyle(Color.accentColor.opacity(0.18))
-                .interpolationMethod(.monotone)
+            if showCurveControls {
+                HStack(spacing: 8) {
+                    Menu {
+                        ForEach(CurveAxisMode.allCases) { axis in
+                            Button(axis.rawValue) { curveAxisMode = axis }
+                        }
+                    } label: {
+                        CompactMenuButtonLabel(title: curveAxisMode.rawValue)
+                    }
 
-                LineMark(
-                    x: .value("Turn", point.label),
-                    y: .value("Probability", point.probability * 100)
-                )
-                .foregroundStyle(Color.accentColor)
-                .interpolationMethod(.monotone)
+                    Spacer()
 
-                PointMark(
-                    x: .value("Turn", point.label),
-                    y: .value("Probability", point.probability * 100)
-                )
-                .foregroundStyle(Color.accentColor)
+                    Toggle("Mulligan", isOn: $includeMulliganInCurve)
+                        .toggleStyle(.button)
+                        .buttonStyle(.bordered)
+                        .tint(includeMulliganInCurve ? .green : .secondary)
+                        .controlSize(.small)
+                }
             }
+
+            if showCurveControls && includeMulliganInCurve {
+                Label("Curve includes 1 opening mulligan (affects Opening 5 and all later turns).", systemImage: "arrow.uturn.backward.circle.fill")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.green)
+            }
+
+            Chart(chartSeries) { point in
+                LineMark(
+                    x: .value("Point", point.label),
+                    y: .value("Probability", point.probability)
+                )
+                .foregroundStyle(by: .value("Turn Order", point.series))
+                .lineStyle(StrokeStyle(
+                    lineWidth: point.series == primarySeriesName ? 2.5 : 1.75,
+                    dash: point.series == primarySeriesName ? [] : [5, 4]
+                ))
+                .interpolationMethod(.monotone)
+
+                if point.series == primarySeriesName {
+                    PointMark(
+                        x: .value("Point", point.label),
+                        y: .value("Probability", point.probability)
+                    )
+                    .foregroundStyle(by: .value("Turn Order", point.series))
+                }
+            }
+            .chartForegroundStyleScale([
+                "Going 1st": Color.blue,
+                "Going 2nd (EX)": Color.teal,
+            ])
             .chartYScale(domain: 0...100)
-            .chartYAxisLabel("%")
-            .frame(height: 155)
+            .chartYAxis {
+                AxisMarks(position: .leading, values: [0, 25, 50, 75, 100]) { val in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let pct = val.as(Int.self) {
+                            Text("\(pct)%")
+                                .font(.caption2.monospacedDigit())
+                        }
+                    }
+                }
+            }
+            .chartLegend(position: .bottom)
+            .frame(height: 170)
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6)], spacing: 6) {
                 ForEach(curve) { point in

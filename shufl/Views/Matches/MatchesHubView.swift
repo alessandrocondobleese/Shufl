@@ -64,19 +64,18 @@ struct MatchesHubView: View {
                 ContentUnavailableView {
                     Label("No Matches Logged", systemImage: "chart.line.uptrend.xyaxis")
                 } description: {
-                    Text("Track your Gundam TCG games in seconds to uncover winrates, Going 1st vs 2nd splits, and matchup trends.")
+                    Text("Track your Gundam TCG games in seconds to uncover win rates, Going 1st vs 2nd splits, and matchup trends.")
                 } actions: {
+                    Button("Log First Match") {
+                        showingLogMatch = true
+                    }
+                    .buttonStyle(.borderedProminent)
                     if decks.isEmpty {
                         Button("Create Your First Deck") {
                             quickDeckName = ""
                             showingCreateDeckAlert = true
                         }
-                        .buttonStyle(.borderedProminent)
-                    } else {
-                        Button("Log First Match") {
-                            showingLogMatch = true
-                        }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.bordered)
                     }
                 }
             } else {
@@ -93,7 +92,7 @@ struct MatchesHubView: View {
                             ContentUnavailableView(
                                 "No Matches For Filter",
                                 systemImage: "line.3.horizontal.decrease.circle",
-                                description: Text("Try selecting All Decks or All Contexts.")
+                                description: Text("Try selecting All Decks or All Settings.")
                             )
                             .padding(.top, 24)
                         } else if report.overall.total == 0 {
@@ -142,7 +141,6 @@ struct MatchesHubView: View {
                 } label: {
                     Label("Log Match", systemImage: "plus")
                 }
-                .disabled(decks.isEmpty)
             }
         }
         .sheet(isPresented: $showingLogMatch) {
@@ -260,7 +258,7 @@ struct MatchesHubView: View {
                                         .font(.caption)
                                         .foregroundStyle(Color.accentColor)
                                     Text(session.date, format: .dateTime.month().day())
-                                        .font(.caption2)
+                                        .font(.caption2.monospacedDigit())
                                         .foregroundStyle(.secondary)
                                     Spacer()
                                     Text(split.recordString)
@@ -271,9 +269,19 @@ struct MatchesHubView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
-                                Text("\(split.total) round\(split.total == 1 ? "" : "s")")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                HStack(spacing: 4) {
+                                    Text("\(split.total) round\(split.total == 1 ? "" : "s")")
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                    Spacer(minLength: 2)
+                                    ForEach(session.safeMatches.prefix(5)) { round in
+                                        Text(round.outcome.shortLabel)
+                                            .font(.caption2.weight(.black))
+                                            .frame(width: 15, height: 15)
+                                            .foregroundStyle(.white)
+                                            .background(round.outcome.accentColor, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                    }
+                                }
                             }
                             .padding(12)
                             .frame(width: 175, alignment: .leading)
@@ -351,7 +359,7 @@ struct DeckMatchesTabView: View {
                 ContentUnavailableView {
                     Label("No Matches For This Deck", systemImage: "flag.checkered")
                 } description: {
-                    Text("Log your games with \(deck.name) to track winrates by version, turn order, and opponent matchups.")
+                    Text("Log your games with \(deck.name) to track win rates by version, turn order, and opponent matchups.")
                 } actions: {
                     Button("Log Match", action: onLogMatch)
                         .buttonStyle(.borderedProminent)
@@ -490,8 +498,8 @@ struct MatchRowCard: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if match.isRulesDispute {
-                        Label("Rules Issue", systemImage: "exclamationmark.shield.fill")
-                            .font(.system(size: 10, weight: .bold))
+                        Label("Irregular", systemImage: "exclamationmark.shield.fill")
+                            .font(.caption2.weight(.bold))
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 6)
@@ -501,31 +509,31 @@ struct MatchRowCard: View {
                     }
                     Spacer()
                     Text(match.playedAt, format: .dateTime.month().day())
-                        .font(.caption2)
+                        .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
 
-                HStack(spacing: 6) {
+                let metaParts: [String] = {
+                    var parts: [String] = []
                     if showDeckName {
-                        Text("\(match.resolvedDeckName) v\(match.deckVersionNumber)")
-                            .fontWeight(.medium)
-                            .lineLimit(1)
+                        parts.append("\(match.resolvedDeckName) v\(match.deckVersionNumber)")
                     } else {
-                        Text("v\(match.deckVersionNumber)")
-                            .fontWeight(.medium)
+                        parts.append("v\(match.deckVersionNumber)")
                     }
-                    Text("· \(match.turnOrder.shortLabel)")
-                    Text("· \(match.context.displayName)")
+                    parts.append(match.turnOrder.shortLabel)
+                    parts.append(match.context.displayName)
                     if let turns = match.turnCount, turns > 0 {
-                        Text("· T\(turns)")
+                        parts.append("T\(turns)")
                     }
                     if match.didMulligan {
-                        Text("· Mulligan")
-                            .foregroundStyle(.orange)
+                        parts.append("Mulligan")
                     }
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                    return parts
+                }()
+                Text(metaParts.joined(separator: " · "))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
 
                 if match.decidingFactor != nil || (match.keyCardCode != nil && catalog.card(for: match.keyCardCode ?? "") != nil) {
                     HStack(spacing: 8) {

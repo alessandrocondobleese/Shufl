@@ -172,8 +172,10 @@ struct FinishMatchSheet: View {
                             Image(systemName: "plus.circle.fill")
                                 .font(.title3)
                                 .foregroundStyle(Color.accentColor)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.borderless)
                         .accessibilityLabel("Create new session")
                     }
 
@@ -193,13 +195,13 @@ struct FinishMatchSheet: View {
                         }
                     }
 
-                    TextField("Notes", text: $notes, axis: .vertical)
+                    TextField("Notes (misplays, key turns, tech cards...)", text: $notes, axis: .vertical)
                         .lineLimit(2...4)
                 }
 
                 Section {
                     Toggle(isOn: $isRulesDispute) {
-                        Label("Rules Error / Irregular Game", systemImage: "exclamationmark.shield")
+                        Label("Flag as Irregular Game", systemImage: "exclamationmark.shield")
                     }
                     .tint(.orange)
 
@@ -226,7 +228,7 @@ struct FinishMatchSheet: View {
                         TextField("What happened? (optional)", text: $rulesDisputeReason)
                     }
                 } footer: {
-                    Text("Flagged games stay in your match history and sessions, but are excluded from deck win-rate stats by default.")
+                    Text("Flagged games stay in your match history and sessions, but are excluded from deck win rate stats by default.")
                 }
 
                 Section {
@@ -251,7 +253,7 @@ struct FinishMatchSheet: View {
                     .fontWeight(.semibold)
                 }
             }
-            .alert("New Session / Event", isPresented: $showingNewSessionAlert) {
+            .alert("New Session", isPresented: $showingNewSessionAlert) {
                 TextField("e.g. Friday Locals, Regional", text: $newSessionTitle)
                 Button("Create") {
                     let trimmed = newSessionTitle.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -26,7 +26,7 @@ struct DeckListView: View {
                 ContentUnavailableView {
                     Label("Build Your First Deck", systemImage: "square.stack.3d.up")
                 } description: {
-                    Text("Start quickly from an official Starter Set (ST01–ST14), build from scratch, or import a text list.")
+                    Text("Start quickly from an official Starter Set, build from scratch, or import a text list.")
                 } actions: {
                     VStack(spacing: 10) {
                         Button {
@@ -148,7 +148,7 @@ struct DeckListView: View {
                 deckPendingDelete = nil
             }
         } message: {
-            Text("The deck and its snapshots will be deleted. Logged match records will be preserved in Matches.")
+            Text("This deletes the deck and its saved versions. Logged matches will remain in Matches.")
         }
     }
 
@@ -249,8 +249,8 @@ private struct DeckRowCard: View {
                         Text(matchSplit.winRate.percentFormatted)
                             .font(.caption2.weight(.bold).monospacedDigit())
                             .foregroundStyle(matchSplit.winRate >= 0.5 ? .green : .red)
-                        Text("(\(matchSplit.total) games)")
-                            .font(.caption2)
+                        Text("(\(matchSplit.total) \(matchSplit.total == 1 ? "game" : "games"))")
+                            .font(.caption2.monospacedDigit())
                             .foregroundStyle(.tertiary)
                     }
                 }
@@ -301,7 +301,7 @@ private struct StarterDeckQuickStartSheet: View {
         NavigationStack {
             List {
                 Section {
-                    Text("Pick any Starter Set to pre-load a ready-to-play 50-card build you can customize right away.")
+                    Text("Pick any Starter Set to pre-load a 50-card template. Copies are evenly distributed — adjust quantities to match your physical box.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -333,8 +333,8 @@ private struct StarterDeckQuickStartSheet: View {
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.primary)
                                         .lineLimit(1)
-                                    Text("\(option.mainCards.count) unique cards · fills to 50-card Starter template")
-                                        .font(.caption2)
+                                    Text("\(option.mainCards.count) unique cards · 50-card Starter template")
+                                        .font(.caption2.monospacedDigit())
                                         .foregroundStyle(.secondary)
                                 }
 

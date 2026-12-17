@@ -72,17 +72,25 @@ struct DeckWorkspaceView: View {
                     Label("Play Live", systemImage: "play.circle.fill")
                 }
 
-                Button {
-                    showingLogMatchSheet = true
-                } label: {
-                    Label("Log Match", systemImage: "plus.circle")
+                if selectedTab == .matches {
+                    Button {
+                        showingLogMatchSheet = true
+                    } label: {
+                        Label("Log Match", systemImage: "plus.circle")
+                    }
                 }
 
                 Menu {
                     Button {
+                        showingLogMatchSheet = true
+                    } label: {
+                        Label("Log Match", systemImage: "plus.circle")
+                    }
+
+                    Button {
                         showingVersionsSheet = true
                     } label: {
-                        Label("Deck History & Changes (v\(deck.currentVersionNumber))", systemImage: "clock.arrow.circlepath")
+                        Label("Version History (v\(deck.currentVersionNumber))", systemImage: "clock.arrow.circlepath")
                     }
 
                     Button {
@@ -99,7 +107,7 @@ struct DeckWorkspaceView: View {
                     Button {
                         showingNotesSheet = true
                     } label: {
-                        Label("Deck Notes & Matchup Guide", systemImage: "note.text")
+                        Label("Deck Notes", systemImage: "note.text")
                     }
 
                     Button {
@@ -150,7 +158,7 @@ struct DeckWorkspaceView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This deletes the deck and its saved snapshots. Logged match records will be preserved in Matches.")
+            Text("This deletes the deck and its saved versions. Logged matches will remain in Matches.")
         }
         .onDisappear {
             if pendingDeletionOnDismiss {
@@ -200,6 +208,7 @@ private struct DeckNotesSheet: View {
                     .padding(.horizontal)
                     .padding(.top, 8)
                 TextEditor(text: $notesText)
+                    .scrollContentBackground(.hidden)
                     .padding(8)
                     .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .padding(.horizontal)

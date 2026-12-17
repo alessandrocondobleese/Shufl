@@ -89,15 +89,19 @@ struct AnalyticsSynergiesTab: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                            WrappingChipLayout(spacing: 8, lineSpacing: 4) {
-                                Text("Playable Lv.\(item.targetLinkLevel) (Cost \(item.minCombinedCost))")
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(.primary)
-                                Text("Linked \(item.bestLinkedAP) AP / \(item.bestLinkedHP) HP")
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(.orange)
-                                Text("By Lv.\(item.targetLinkLevel): 1st \(item.linkTurnOddsFirst.percentFormatted) · 2nd \(item.linkTurnOddsSecond.percentFormatted)")
-                                Text("Opening 5 (w/ Mull): \(item.mulliganComboOdds.percentFormatted)")
+                            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                                GridRow {
+                                    Text("Playable Lv.\(item.targetLinkLevel) (Cost \(item.minCombinedCost))")
+                                        .fontWeight(.semibold)
+                                        .foregroundStyle(.primary)
+                                    Text("Linked \(item.bestLinkedAP) AP / \(item.bestLinkedHP) HP")
+                                        .fontWeight(.semibold)
+                                        .foregroundStyle(.orange)
+                                }
+                                GridRow {
+                                    Text("By Lv.\(item.targetLinkLevel): 1st \(item.linkTurnOddsFirst.percentFormatted) · 2nd \(item.linkTurnOddsSecond.percentFormatted)")
+                                    Text("With Mulligan: \(item.mulliganComboOdds.percentFormatted)")
+                                }
                             }
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
@@ -164,13 +168,13 @@ struct AnalyticsSynergiesTab: View {
                                 .foregroundStyle(row.isUnderSupported ? .orange : .green)
                         }
 
-                        HStack(spacing: 8) {
+                        WrappingChipLayout(spacing: 8, lineSpacing: 4) {
                             CardBadgePill(label: "(\(row.requiredTrait))", tint: row.isUnderSupported ? .orange : .blue)
-                            Text("Hand: \(row.openingEnablerOdds.percentFormatted)")
-                            Text("By Lv.\(row.targetLevel): \(row.turnTwoEnablerOdds.percentFormatted)")
+                            Text("If drawn: \(row.openingEnablerOdds.percentFormatted) in Opening 5 · \(row.turnTwoEnablerOdds.percentFormatted) by Lv.\(row.targetLevel)")
                         }
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -198,32 +202,75 @@ struct AnalyticsSynergiesTab: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
 
+                let zeroBurst = max(0, 1.0 - report.burstOdds.atLeastOne)
+                let exactOne = max(0, report.burstOdds.atLeastOne - report.burstOdds.atLeastTwo)
+                let exactTwo = max(0, report.burstOdds.atLeastTwo - report.burstOdds.atLeastThree)
+                let threePlus = max(0, report.burstOdds.atLeastThree)
+
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
-                    StatMetricTile(title: "Avg Bursts", value: String(format: "%.2f", report.burstOdds.expectedInSixShields), subtitle: "Expected in 6 Shields", tint: .pink)
-                    StatMetricTile(title: "1+ Burst", value: report.burstOdds.atLeastOne.percentFormatted, subtitle: "At least one", tint: .pink)
-                    StatMetricTile(title: "2+ Bursts", value: report.burstOdds.atLeastTwo.percentFormatted, subtitle: "Two or more", tint: .pink)
-                    StatMetricTile(title: "3+ Bursts", value: report.burstOdds.atLeastThree.percentFormatted, subtitle: "Three or more", tint: .pink)
+                    StatMetricTile(
+                        title: "Avg Bursts",
+                        value: String(format: "%.1f", report.burstOdds.expectedInSixShields),
+                        subtitle: "Expected in 6 Shields",
+                        tint: .pink,
+                        surface: .nested
+                    )
+                    StatMetricTile(
+                        title: "1+ Burst",
+                        value: report.burstOdds.atLeastOne.percentFormatted,
+                        subtitle: "0 Bursts: \(zeroBurst.percentFormatted)",
+                        tint: .pink,
+                        surface: .nested
+                    )
                 }
+
+                // Mini PMF breakdown (0, 1, 2, 3+ Bursts in 6 Shields)
+                let burstBuckets: [(label: String, prob: Double, tint: Color)] = [
+                    ("0", zeroBurst, Color.secondary),
+                    ("1", exactOne, Color.pink.opacity(0.65)),
+                    ("2", exactTwo, Color.pink.opacity(0.85)),
+                    ("3+", threePlus, Color.pink),
+                ]
+                HStack(alignment: .bottom, spacing: 8) {
+                    ForEach(burstBuckets, id: \.label) { item in
+                        let labelColor: Color = item.label == "0" ? .secondary : .pink
+                        VStack(spacing: 3) {
+                            Text(item.prob.percentFormatted)
+                                .font(.caption2.weight(.bold).monospacedDigit())
+                                .foregroundStyle(labelColor)
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(item.tint)
+                                .frame(height: max(4, CGFloat(item.prob) * 44))
+                            Text("\(item.label) Burst")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(8)
+                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
 
             if !synergy.burstByType.isEmpty {
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Burst by Card Type")
+                    Text("Burst by Card Type (Chance of 1+ in 6 Shields)")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
 
-                    ForEach(synergy.burstByType) { item in
-                        HStack {
-                            Label(item.type.displayName, systemImage: item.type.systemImage)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(item.type.accentColor)
-                                .frame(width: 92, alignment: .leading)
-                            ProgressView(value: item.shareOfBursts)
-                                .tint(item.type.accentColor)
-                            Text("\(item.count) (1+: \(item.atLeastOneInSixShields.percentFormatted))")
-                                .font(.caption2.weight(.semibold).monospacedDigit())
-                                .frame(width: 96, alignment: .trailing)
+                    Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+                        ForEach(synergy.burstByType) { item in
+                            GridRow {
+                                Label(item.type.displayName, systemImage: item.type.systemImage)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(item.type.accentColor)
+                                ProgressView(value: item.atLeastOneInSixShields, total: 1.0)
+                                    .tint(item.type.accentColor)
+                                Text("\(item.count)× · \(item.atLeastOneInSixShields.percentFormatted)")
+                                    .font(.caption2.weight(.semibold).monospacedDigit())
+                                    .gridColumnAlignment(.trailing)
+                            }
                         }
                     }
                 }
@@ -285,17 +332,22 @@ struct AnalyticsSynergiesTab: View {
         }
 
         return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Unit Stats vs Average", systemImage: "flame.fill")
+            HStack(spacing: 6) {
+                Label("Unit Stats vs Format Avg", systemImage: "flame.fill")
                     .font(.headline)
+                InfoPopoverButton(
+                    title: "Unit Combat Efficiency",
+                    message: "The chart compares your Units' average combined AP + HP at each Level against the format average. Efficiency (AP+HP/Cost) measures total combat stats gained per Resource spent."
+                )
                 Spacer()
-                if synergy.deckOverallEfficiency > 0 {
-                    let delta = synergy.deckOverallEfficiency - synergy.formatOverallEfficiency
-                    let sign = delta >= 0 ? "+" : ""
-                    Text("\(String(format: "%.1f", synergy.deckOverallEfficiency)) AP+HP/Cost (\(sign)\(String(format: "%.1f", delta)))")
-                        .font(.caption2.weight(.bold).monospacedDigit())
-                        .foregroundStyle(delta >= 0 ? .green : .orange)
-                }
+            }
+
+            if synergy.deckOverallEfficiency > 0 {
+                let delta = synergy.deckOverallEfficiency - synergy.formatOverallEfficiency
+                let sign = delta >= 0 ? "+" : ""
+                Text("Cost Efficiency: \(String(format: "%.1f", synergy.deckOverallEfficiency)) AP+HP/Cost (\(sign)\(String(format: "%.1f", delta)) vs format)")
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(delta >= 0 ? .green : .orange)
             }
 
             if bars.isEmpty {
@@ -312,12 +364,13 @@ struct AnalyticsSynergiesTab: View {
                     .position(by: .value("Source", bar.series))
                     .cornerRadius(4)
                 }
+                .chartYAxisLabel("Avg AP + HP")
                 .chartForegroundStyleScale([
                     "Your Deck": Color.accentColor,
-                    "Format Avg": Color.secondary.opacity(0.45),
+                    "Format Avg": Color.secondary.opacity(0.68),
                 ])
                 .chartLegend(position: .bottom)
-                .frame(height: 175)
+                .frame(height: 185)
 
                 if !report.unitCombatStats.apDistribution.isEmpty {
                     Divider()

@@ -34,6 +34,7 @@ struct ImportDeckSheet: View {
                             Button("Clear") {
                                 rawText = ""
                             }
+                            .buttonStyle(.borderless)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.red)
                         }
@@ -49,6 +50,7 @@ struct ImportDeckSheet: View {
                             Label("Paste", systemImage: "doc.on.clipboard")
                                 .font(.caption.weight(.semibold))
                         }
+                        .buttonStyle(.borderless)
                     }
 
                     ZStack(alignment: .topLeading) {
@@ -81,7 +83,10 @@ struct ImportDeckSheet: View {
 
                         if !parsed.unknownLines.isEmpty {
                             VStack(alignment: .leading, spacing: 4) {
-                                Label("\(parsed.unknownLines.count) unrecognized line(s)", systemImage: "exclamationmark.triangle.fill")
+                                Label(
+                                    "\(parsed.unknownLines.count) unrecognized \(parsed.unknownLines.count == 1 ? "line" : "lines")",
+                                    systemImage: "exclamationmark.triangle.fill"
+                                )
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.orange)
                                 ForEach(Array(parsed.unknownLines.prefix(6).enumerated()), id: \.offset) { _, line in

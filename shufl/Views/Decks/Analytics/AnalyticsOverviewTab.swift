@@ -15,6 +15,7 @@ struct AnalyticsOverviewTab: View {
     }
 
     @State private var curveMode: CurveDisplayMode = .level
+    @State private var selectedCurveBucket: Int? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -26,7 +27,14 @@ struct AnalyticsOverviewTab: View {
     }
 
     private var overviewKPIStrip: some View {
-        LazyVGrid(
+        let earlyLv2Units = report.levelCurve
+            .filter { $0.value <= 2 }
+            .reduce(0) { $0 + $1.units }
+        let earlyLv3Units = report.levelCurve
+            .filter { $0.value <= 3 }
+            .reduce(0) { $0 + $1.units }
+
+        return LazyVGrid(
             columns: [GridItem(.adaptive(minimum: 150), spacing: 10)],
             spacing: 10
         ) {
@@ -40,6 +48,12 @@ struct AnalyticsOverviewTab: View {
                 title: "Avg Level",
                 value: String(format: "%.2f", report.averageLevel),
                 subtitle: "Avg Cost \(String(format: "%.2f", report.averageCost))"
+            )
+            StatMetricTile(
+                title: "Early Units",
+                value: "\(earlyLv2Units) Lv.≤2",
+                subtitle: "\(earlyLv3Units) total Units at Lv.≤3",
+                tint: earlyLv2Units >= 10 ? .blue : .orange
             )
             StatMetricTile(
                 title: "Burst Cards",
@@ -71,6 +85,7 @@ struct AnalyticsOverviewTab: View {
                 Label("Deck Summary", systemImage: "sparkles")
                     .font(.headline)
                 Spacer()
+                let canEnhanceAI = TacticalAnalystService.isAppleIntelligenceAvailable && briefing?.source != .appleIntelligence
                 Button {
                     onGenerateBriefing()
                 } label: {
@@ -79,19 +94,16 @@ struct AnalyticsOverviewTab: View {
                             ProgressView()
                                 .controlSize(.mini)
                         } else {
-                            Image(systemName: briefing?.source == .appleIntelligence ? "arrow.clockwise" : "sparkles")
+                            Image(systemName: canEnhanceAI ? "sparkles" : "arrow.clockwise")
                                 .font(.caption.weight(.semibold))
                         }
-                        Text(briefing == nil ? "Analyze" : (briefing?.source == .appleIntelligence ? "Refresh" : "Enhance with AI"))
+                        Text(briefing == nil ? "Analyze" : (canEnhanceAI ? "Enhance with AI" : "Refresh"))
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .foregroundStyle(Color.accentColor)
-                    .background(Color.accentColor.opacity(0.14), in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .disabled(isGeneratingBriefing)
             }
 
@@ -206,17 +218,41 @@ struct AnalyticsOverviewTab: View {
 
     private var curveChartSection: some View {
         let buckets = curveMode == .level ? report.levelCurve : report.costCurve
-        let stackedData: [StackedCurveDatum] = buckets.flatMap { bucket in
-            CardType.mainDeckTypes.compactMap { type in
+        let minVal = buckets.map(\.value).min() ?? 0
+        let maxVal = max(minVal + 1, buckets.map(\.value).max() ?? 6)
+        let avgValue = curveMode == .level ? report.averageLevel : report.averageCost
+
+        // Emit explicit 0-count anchor for empty buckets so gaps in the curve are ALWAYS visible!
+        let stackedData: [StackedCurveDatum] = buckets.flatMap { bucket -> [StackedCurveDatum] in
+            let nonZero = CardType.mainDeckTypes.compactMap { type -> StackedCurveDatum? in
                 let count = bucket.countByType[type] ?? 0
                 return count > 0 ? StackedCurveDatum(value: bucket.value, type: type, count: count) : nil
             }
+            if nonZero.isEmpty {
+                return [StackedCurveDatum(value: bucket.value, type: .unit, count: 0)]
+            }
+            return nonZero
+        }
+
+        let selectedBucket: CurveBucket? = selectedCurveBucket.flatMap { val in
+            buckets.first(where: { $0.value == val })
         }
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("\(curveMode.rawValue) Curve")
-                    .font(.headline)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(curveMode.rawValue) Curve")
+                        .font(.headline)
+                    if let sel = selectedBucket {
+                        Text("\(curveMode.rawValue) \(sel.value): \(sel.totalCount) cards (\(sel.units)U · \(sel.pilots)P · \(sel.commands)C · \(sel.bases)B)")
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Color.accentColor)
+                    } else {
+                        Text("Tap a bar to inspect · Dashed line = Avg \(String(format: "%.1f", avgValue))")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
                 Picker("Curve", selection: $curveMode) {
                     ForEach(CurveDisplayMode.allCases) { mode in
@@ -224,17 +260,50 @@ struct AnalyticsOverviewTab: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 160)
+                .frame(width: 140)
+                .onChange(of: curveMode) { selectedCurveBucket = nil }
             }
 
-            Chart(stackedData) { item in
-                BarMark(
-                    x: .value(curveMode.rawValue, "\(item.value)"),
-                    y: .value("Count", item.count)
-                )
-                .foregroundStyle(by: .value("Type", item.type.displayName))
-                .cornerRadius(4)
+            Chart {
+                ForEach(stackedData) { item in
+                    BarMark(
+                        x: .value(curveMode.rawValue, item.value),
+                        y: .value("Cards", item.count)
+                    )
+                    .foregroundStyle(by: .value("Type", item.type.displayName))
+                }
+
+                if avgValue > 0 {
+                    RuleMark(x: .value("Average", avgValue))
+                        .foregroundStyle(.secondary.opacity(0.75))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                }
             }
+            .chartXScale(domain: (Double(minVal) - 0.5)...(Double(maxVal) + 0.5))
+            .chartXAxis {
+                AxisMarks(values: Array(minVal...maxVal)) { val in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let intVal = val.as(Int.self) {
+                            Text("\(intVal)")
+                                .font(.caption2.monospacedDigit())
+                        }
+                    }
+                }
+            }
+            .chartYAxisLabel("Cards")
+            .chartYAxis {
+                AxisMarks(position: .leading) { val in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let intVal = val.as(Int.self) {
+                            Text("\(intVal)")
+                                .font(.caption2.monospacedDigit())
+                        }
+                    }
+                }
+            }
+            .chartXSelection(value: $selectedCurveBucket)
             .chartForegroundStyleScale([
                 CardType.unit.displayName: CardType.unit.accentColor,
                 CardType.pilot.displayName: CardType.pilot.accentColor,
@@ -242,7 +311,7 @@ struct AnalyticsOverviewTab: View {
                 CardType.base.displayName: CardType.base.accentColor,
             ])
             .chartLegend(position: .bottom, spacing: 12)
-            .frame(height: 190)
+            .frame(height: 196)
         }
         .padding(14)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -259,12 +328,18 @@ struct AnalyticsOverviewTab: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     GeometryReader { geo in
+                        let gapCount = max(0, report.colorBreakdown.count - 1)
+                        let usableWidth = max(0, geo.size.width - CGFloat(gapCount) * 2)
                         HStack(spacing: 2) {
                             ForEach(report.colorBreakdown) { item in
                                 let fraction = CGFloat(item.count) / CGFloat(max(report.mainDeckCount, 1))
                                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                                     .fill(item.color?.swiftUIColor ?? .gray)
-                                    .frame(width: max(0, geo.size.width * fraction - 2))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                            .strokeBorder(item.color?.contrastStrokeColor ?? .clear, lineWidth: item.color == .white ? 1 : 0)
+                                    )
+                                    .frame(width: max(3, usableWidth * fraction))
                             }
                         }
                     }

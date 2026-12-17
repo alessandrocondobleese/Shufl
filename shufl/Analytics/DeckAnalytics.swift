@@ -6,6 +6,10 @@ nonisolated struct CurveBucket: Hashable, Sendable, Identifiable {
     let countByType: [CardType: Int]
 
     var id: Int { value }
+    var units: Int { countByType[.unit] ?? 0 }
+    var pilots: Int { countByType[.pilot] ?? 0 }
+    var commands: Int { countByType[.command] ?? 0 }
+    var bases: Int { countByType[.base] ?? 0 }
 }
 
 nonisolated struct LabelCount: Hashable, Sendable, Identifiable {

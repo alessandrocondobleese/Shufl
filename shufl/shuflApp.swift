@@ -14,6 +14,7 @@ struct shuflApp: App {
             DeckSnapshot.self,
             MatchSession.self,
             MatchRecord.self,
+            MulliganTrainingSample.self,
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 

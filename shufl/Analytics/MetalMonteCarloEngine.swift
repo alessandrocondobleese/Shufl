@@ -32,6 +32,7 @@ private nonisolated struct MetalPipelineBundle: Sendable {
     let device: any MTLDevice
     let commandQueue: any MTLCommandQueue
     let pipelineState: any MTLComputePipelineState
+    let swapPipelineState: (any MTLComputePipelineState)?
 }
 
 private actor MetalPipelineStore {
@@ -62,7 +63,17 @@ private actor MetalPipelineStore {
             return nil
         }
 
-        cached = MetalPipelineBundle(device: dev, commandQueue: queue, pipelineState: pipeline)
+        let swapPipeline: (any MTLComputePipelineState)? = {
+            guard let swapFn = library.makeFunction(name: "simulate_gundam_swap") else { return nil }
+            return try? dev.makeComputePipelineState(function: swapFn)
+        }()
+
+        cached = MetalPipelineBundle(
+            device: dev,
+            commandQueue: queue,
+            pipelineState: pipeline,
+            swapPipelineState: swapPipeline
+        )
         return cached
     }
 }
@@ -195,28 +206,54 @@ nonisolated final class MetalMonteCarloEngine: Sendable {
             )
         }
 
-        async let baseTask = simulateEncoded(
-            encoded: baselineEncoded,
-            goingFirst: goingFirst,
-            mulliganStrategy: mulliganStrategy,
-            iterations: iterCount,
-            seed: sharedSeed
-        )
-        async let candTask = simulateEncoded(
-            encoded: candidateEncoded,
-            goingFirst: goingFirst,
-            mulliganStrategy: mulliganStrategy,
-            iterations: iterCount,
-            seed: sharedSeed
-        )
+        let start = CFAbsoluteTimeGetCurrent()
+        if let bundle = await pipelineStore.getPipeline(),
+           let swapPipeline = bundle.swapPipelineState,
+           let swapCounters = await Self.runMetalSwap(
+               baselineCards: baselineEncoded,
+               candidateCards: candidateEncoded,
+               goingFirst: goingFirst,
+               mulliganStrategy: mulliganStrategy,
+               iterations: iterCount,
+               baseSeed: sharedSeed,
+               bundle: bundle,
+               swapPipeline: swapPipeline
+           ) {
+            let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
+            return Self.assembleSwapReport(
+                counters: swapCounters,
+                deckSize: baselineEncoded.count,
+                iterations: iterCount,
+                backendLabel: "Metal GPU",
+                elapsedMs: elapsedMs,
+                cutCard: cutCard,
+                addCard: addCard,
+                swapCount: actualCut,
+                goingFirst: goingFirst,
+                mulliganStrategy: mulliganStrategy
+            )
+        }
 
-        let (baseline, candidate) = await (baseTask, candTask)
-        return WhatIfSwapReport(
+        let cpuCounters = Self.runCPUSwap(
+            baselineCards: baselineEncoded,
+            candidateCards: candidateEncoded,
+            goingFirst: goingFirst,
+            mulliganStrategy: mulliganStrategy,
+            iterations: iterCount,
+            baseSeed: sharedSeed
+        )
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
+        return Self.assembleSwapReport(
+            counters: cpuCounters,
+            deckSize: baselineEncoded.count,
+            iterations: iterCount,
+            backendLabel: "CPU Engine",
+            elapsedMs: elapsedMs,
             cutCard: cutCard,
             addCard: addCard,
             swapCount: actualCut,
-            baseline: baseline,
-            candidate: candidate
+            goingFirst: goingFirst,
+            mulliganStrategy: mulliganStrategy
         )
     }
 
@@ -266,11 +303,8 @@ nonisolated final class MetalMonteCarloEngine: Sendable {
         if card.isBase { flags |= SimCardFlag.base }
         if card.hasBurst { flags |= SimCardFlag.burst }
 
-        // Proactive play = Unit, Base, or Main Command that doesn't purely depend on an existing board Unit
-        let isProactive = card.isUnit
-            || card.isBase
-            || (card.isCommand && (card.triggers.contains("Main") || card.triggers.isEmpty))
-        if isProactive {
+        // Single source of truth for empty-board proactive opening plays
+        if card.isProactiveEarlyPlay {
             flags |= SimCardFlag.proactive
         }
 
@@ -436,35 +470,176 @@ nonisolated final class MetalMonteCarloEngine: Sendable {
         return Array(UnsafeBufferPointer(start: ptr, count: counterCount))
     }
 
-    // MARK: - CPU Fallback (Bit-Exact Parity with MSL Compute Kernel)
-
-    private static func runCPU(
-        cards: [GPUSimCard],
+    private static func runMetalSwap(
+        baselineCards: [GPUSimCard],
+        candidateCards: [GPUSimCard],
         goingFirst: Bool,
         mulliganStrategy: MulliganStrategy,
         iterations: Int,
-        baseSeed: UInt64 = UInt64.random(in: 1...UInt64.max)
-    ) -> [UInt32] {
-        var counters = [UInt32](repeating: 0, count: 28)
-        let N = min(cards.count, 64)
-        let handCount = min(5, N)
+        baseSeed: UInt64,
+        bundle: MetalPipelineBundle,
+        swapPipeline: any MTLComputePipelineState
+    ) async -> [UInt32]? {
+        guard iterations > 0, !baselineCards.isEmpty, baselineCards.count == candidateCards.count else { return nil }
+
+        let cardByteLen = baselineCards.count * MemoryLayout<GPUSimCard>.stride
+        guard let baseBuf = bundle.device.makeBuffer(bytes: baselineCards, length: cardByteLen, options: .storageModeShared),
+              let candBuf = bundle.device.makeBuffer(bytes: candidateCards, length: cardByteLen, options: .storageModeShared)
+        else {
+            return nil
+        }
+
+        var params = GPUSimParams(
+            deckSize: UInt32(baselineCards.count),
+            iterations: UInt32(iterations),
+            goingFirst: goingFirst ? 1 : 0,
+            mulliganStrategy: mulliganStrategy.gpuCode,
+            baseSeed: baseSeed
+        )
+        guard let paramBuffer = bundle.device.makeBuffer(bytes: &params, length: MemoryLayout<GPUSimParams>.stride, options: .storageModeShared) else {
+            return nil
+        }
+
+        let counterCount = 66
+        var zeroCounters = [UInt32](repeating: 0, count: counterCount)
+        guard let counterBuffer = bundle.device.makeBuffer(
+            bytes: &zeroCounters,
+            length: counterCount * MemoryLayout<UInt32>.stride,
+            options: .storageModeShared
+        ) else {
+            return nil
+        }
+
+        guard let cmdBuffer = bundle.commandQueue.makeCommandBuffer(),
+              let encoder = cmdBuffer.makeComputeCommandEncoder()
+        else {
+            return nil
+        }
+
+        encoder.setComputePipelineState(swapPipeline)
+        encoder.setBuffer(baseBuf, offset: 0, index: 0)
+        encoder.setBuffer(candBuf, offset: 0, index: 1)
+        encoder.setBuffer(paramBuffer, offset: 0, index: 2)
+        encoder.setBuffer(counterBuffer, offset: 0, index: 3)
+
+        let tgWidth = max(32, min(swapPipeline.maxTotalThreadsPerThreadgroup, 256))
+        let groupCount = (iterations + tgWidth - 1) / tgWidth
+        encoder.dispatchThreadgroups(
+            MTLSize(width: groupCount, height: 1, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: tgWidth, height: 1, depth: 1)
+        )
+        encoder.endEncoding()
+
+        let succeeded: Bool = await withCheckedContinuation { continuation in
+            cmdBuffer.addCompletedHandler { completedBuffer in
+                continuation.resume(returning: completedBuffer.status == .completed)
+            }
+            cmdBuffer.commit()
+        }
+
+        guard succeeded else { return nil }
+        let ptr = counterBuffer.contents().bindMemory(to: UInt32.self, capacity: counterCount)
+        return Array(UnsafeBufferPointer(start: ptr, count: counterCount))
+    }
+
+    private static func assembleSwapReport(
+        counters: [UInt32],
+        deckSize: Int,
+        iterations: Int,
+        backendLabel: String,
+        elapsedMs: Double,
+        cutCard: Card,
+        addCard: Card,
+        swapCount: Int,
+        goingFirst: Bool,
+        mulliganStrategy: MulliganStrategy
+    ) -> WhatIfSwapReport {
+        let baseCounters = Array(counters[0..<28])
+        let candCounters = Array(counters[28..<56])
+        let baseline = buildReport(
+            counters: baseCounters,
+            deckSize: deckSize,
+            iterations: iterations,
+            backendLabel: backendLabel,
+            elapsedMs: elapsedMs,
+            goingFirst: goingFirst,
+            mulliganStrategy: mulliganStrategy
+        )
+        let candidate = buildReport(
+            counters: candCounters,
+            deckSize: deckSize,
+            iterations: iterations,
+            backendLabel: backendLabel,
+            elapsedMs: elapsedMs,
+            goingFirst: goingFirst,
+            mulliganStrategy: mulliganStrategy
+        )
+        func sig(offset: Int) -> PairedSwapSignificance {
+            PairedSwapSignificance(
+                discordantBaselineOnly: Int(counters[56 + offset]),
+                discordantCandidateOnly: Int(counters[56 + offset + 1]),
+                iterations: iterations
+            )
+        }
+        return WhatIfSwapReport(
+            cutCard: cutCard,
+            addCard: addCard,
+            swapCount: swapCount,
+            baseline: baseline,
+            candidate: candidate,
+            brickSig: sig(offset: 0),
+            t2PlayableSig: sig(offset: 2),
+            t3PlayableSig: sig(offset: 4),
+            t3LinkSig: sig(offset: 6),
+            mulliganSig: sig(offset: 8)
+        )
+    }
+
+    // MARK: - CPU Fallback (Bit-Exact Parity with MSL Compute Kernel)
+
+    @inline(__always)
+    private static func splitMix64Mix(_ x: UInt64) -> UInt64 {
+        var z = x &+ 0x9E37_79B9_7F4A_7C15
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+
+    @inline(__always)
+    private static func splitMixNext(_ state: inout UInt64) -> UInt32 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return UInt32(truncatingIfNeeded: z ^ (z >> 31))
+    }
+
+    private struct SingleHandFlags {
+        var finalMissed: Bool
+        var mulliganed: Bool
+        var t2Playable: Bool
+        var t3Playable: Bool
+        var t3Link: Bool
+    }
+
+    private static func simulateOneHandCPU(
+        cards: [GPUSimCard],
+        initialOrder: [Int],
+        N: Int,
+        handCount: Int,
+        goingFirst: Bool,
+        strat: UInt32,
+        rngState: UInt64,
+        counters: inout [UInt32],
+        counterOffset: Int
+    ) -> SingleHandFlags {
+        var order = initialOrder
+        var state = rngState
+        var seenIndices = [Int](repeating: 0, count: 10)
         let t1Level: UInt8 = goingFirst ? 1 : 2
         let t1Cost: UInt8 = goingFirst ? 1 : 2
         let t2Level: UInt8 = goingFirst ? 2 : 3
         let t2Cost: UInt8 = goingFirst ? 2 : 3
-        let strat = mulliganStrategy.gpuCode
-
-        var order = [Int](repeating: 0, count: N)
-        var seenIndices = [Int](repeating: 0, count: 10)
-
-        @inline(__always)
-        func splitMixNext(_ state: inout UInt64) -> UInt32 {
-            state &+= 0x9E37_79B9_7F4A_7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-            return UInt32(truncatingIfNeeded: z ^ (z >> 31))
-        }
 
         @inline(__always)
         func evalOpening() -> (proT1: Bool, unitT1: Bool, proT2: Bool, unitT2: Bool, hasLink: Bool) {
@@ -504,10 +679,160 @@ nonisolated final class MetalMonteCarloEngine: Sendable {
             }
         }
 
-        for gid in 0..<iterations {
-            var state = baseSeed ^ (UInt64(gid) &* 0x9E37_79B9_7F4A_7C15 &+ 0xBF58_476D_1CE4_E5B9)
-            _ = splitMixNext(&state)
+        let raw = evalOpening()
+        let rawMissed = !satisfiesGoal(raw)
+        if rawMissed { counters[counterOffset + 0] &+= 1 }
 
+        let shouldMulligan = (strat != 0) && rawMissed
+        var finalMissed = rawMissed
+        if shouldMulligan && N >= 5 {
+            counters[counterOffset + 2] &+= 1
+            if N >= 10 {
+                for i in 0..<5 {
+                    order.swapAt(i, 5 + i)
+                }
+                for i in stride(from: N - 1, through: 6, by: -1) {
+                    let span = UInt32(i - 5 + 1)
+                    let j = 5 + Int(splitMixNext(&state) % span)
+                    order.swapAt(i, j)
+                }
+            } else {
+                for i in stride(from: N - 1, through: 1, by: -1) {
+                    let j = Int(splitMixNext(&state) % UInt32(i + 1))
+                    order.swapAt(i, j)
+                }
+            }
+            finalMissed = !satisfiesGoal(evalOpening())
+        }
+        if finalMissed { counters[counterOffset + 1] &+= 1 }
+
+        let shieldStart = handCount
+        let shieldCount = min(6, max(0, N - shieldStart))
+        var shieldBursts: UInt32 = 0
+        for i in 0..<shieldCount {
+            if (cards[order[shieldStart + i]].flags & SimCardFlag.burst) != 0 {
+                shieldBursts &+= 1
+            }
+        }
+        counters[counterOffset + 3] &+= shieldBursts
+        if shieldBursts >= 1 { counters[counterOffset + 4] &+= 1 }
+        if shieldBursts >= 2 { counters[counterOffset + 5] &+= 1 }
+
+        let libraryStart = shieldStart + shieldCount
+        var exAvailable = !goingFirst
+        var prevEffLevel: UInt8 = 0
+        var prevEffCost: UInt8 = 0
+
+        var t2Play = false
+        var t3Play = false
+        var t3Link = false
+
+        for t in 1...5 {
+            let effLevel = UInt8(t + (exAvailable ? 1 : 0))
+            let effCost = UInt8(t + (exAvailable ? 1 : 0))
+
+            var seenCount = 0
+            for i in 0..<handCount {
+                seenIndices[seenCount] = order[i]
+                seenCount += 1
+            }
+            for d in 0..<t {
+                let idx = libraryStart + d
+                if idx >= N { break }
+                seenIndices[seenCount] = order[idx]
+                seenCount += 1
+            }
+            let prevSeenCount = handCount + min(t - 1, max(0, N - libraryStart))
+
+            var playableCount: UInt32 = 0
+            var hasUnitPlay = false
+            var exNeededForPlay = false
+
+            for i in 0..<seenCount {
+                let c = cards[seenIndices[i]]
+                if (c.flags & SimCardFlag.proactive) != 0 && c.level <= effLevel && c.cost <= effCost {
+                    playableCount &+= 1
+                    if (c.flags & SimCardFlag.unit) != 0 {
+                        hasUnitPlay = true
+                    }
+                    if exAvailable && (Int(c.level) > t || Int(c.cost) > t) {
+                        exNeededForPlay = true
+                    }
+                }
+            }
+
+            // Legal on-curve Link check (NO lookahead: staggered Unit MUST have been seen before turn t)
+            var hasLegalLink = false
+            var linkNeededEX = false
+            linkCheck: for i in 0..<seenCount {
+                let u = cards[seenIndices[i]]
+                if u.unitLinkMask == 0 || u.level > effLevel { continue }
+                let uStaggered = (t >= 2) && (i < prevSeenCount) && (u.level <= prevEffLevel) && (u.cost <= prevEffCost)
+                for j in 0..<seenCount {
+                    if i == j { continue }
+                    let p = cards[seenIndices[j]]
+                    if (u.unitLinkMask & p.pilotLinkMask) == 0 { continue }
+                    if p.level > effLevel { continue }
+                    let sameTurnCostOK = (UInt16(u.cost) + UInt16(p.cost)) <= UInt16(effCost)
+                    let staggeredOK = uStaggered && (p.cost <= effCost)
+                    if sameTurnCostOK || staggeredOK {
+                        hasLegalLink = true
+                        if exAvailable {
+                            let legalWithoutEX: Bool = {
+                                if Int(u.level) > t || Int(p.level) > t { return false }
+                                let sameWithout = (Int(u.cost) + Int(p.cost)) <= t
+                                let stagWithout = uStaggered && Int(p.cost) <= t
+                                return sameWithout || stagWithout
+                            }()
+                            if !legalWithoutEX { linkNeededEX = true }
+                        }
+                        break linkCheck
+                    }
+                }
+            }
+            if linkNeededEX { exNeededForPlay = true }
+
+            let baseIdx = counterOffset + 8 + (t - 1) * 4
+            if playableCount > 0 { counters[baseIdx + 0] &+= 1 }
+            if hasUnitPlay { counters[baseIdx + 1] &+= 1 }
+            if hasLegalLink { counters[baseIdx + 2] &+= 1 }
+            counters[baseIdx + 3] &+= playableCount
+
+            if t == 2 && playableCount > 0 { t2Play = true }
+            if t == 3 && playableCount > 0 { t3Play = true }
+            if t == 3 && hasLegalLink { t3Link = true }
+
+            prevEffLevel = effLevel
+            prevEffCost = effCost
+            if exAvailable && exNeededForPlay {
+                exAvailable = false
+            }
+        }
+
+        return SingleHandFlags(
+            finalMissed: finalMissed,
+            mulliganed: shouldMulligan && N >= 5,
+            t2Playable: t2Play,
+            t3Playable: t3Play,
+            t3Link: t3Link
+        )
+    }
+
+    private static func runCPU(
+        cards: [GPUSimCard],
+        goingFirst: Bool,
+        mulliganStrategy: MulliganStrategy,
+        iterations: Int,
+        baseSeed: UInt64 = UInt64.random(in: 1...UInt64.max)
+    ) -> [UInt32] {
+        var counters = [UInt32](repeating: 0, count: 28)
+        let N = min(cards.count, 64)
+        let handCount = min(5, N)
+        let strat = mulliganStrategy.gpuCode
+        var order = [Int](repeating: 0, count: N)
+
+        for gid in 0..<iterations {
+            var state = splitMix64Mix(baseSeed ^ (UInt64(gid) &* 0xD1B5_4A32_D192_ED03 &+ 0x94D0_49BB_1331_11EB))
             for i in 0..<N { order[i] = i }
             if N > 1 {
                 for i in stride(from: N - 1, through: 1, by: -1) {
@@ -515,125 +840,77 @@ nonisolated final class MetalMonteCarloEngine: Sendable {
                     order.swapAt(i, j)
                 }
             }
-
-            let raw = evalOpening()
-            let rawMissed = !satisfiesGoal(raw)
-            if rawMissed { counters[0] &+= 1 }
-
-            let shouldMulligan = (strat != 0) && rawMissed
-
-            var finalMissed = rawMissed
-            if shouldMulligan && N >= 5 {
-                counters[2] &+= 1
-                if N >= 10 {
-                    // Official Gundam TCG bottom-5 mulligan:
-                    // 1) Draw 5 fresh cards from untouched top (indices 5..<10) into hand (0..<5)
-                    for i in 0..<5 {
-                        order.swapAt(i, 5 + i)
-                    }
-                    // 2) Shuffle remaining N-5 cards (including the 5 returned cards) before setting 6 Shields
-                    for i in stride(from: N - 1, through: 6, by: -1) {
-                        let span = UInt32(i - 5 + 1)
-                        let j = 5 + Int(splitMixNext(&state) % span)
-                        order.swapAt(i, j)
-                    }
-                } else {
-                    // Partial deck (5-9 cards under construction): reshuffle all N cards
-                    for i in stride(from: N - 1, through: 1, by: -1) {
-                        let j = Int(splitMixNext(&state) % UInt32(i + 1))
-                        order.swapAt(i, j)
-                    }
-                }
-                finalMissed = !satisfiesGoal(evalOpening())
-            }
-            if finalMissed { counters[1] &+= 1 }
-
-            let shieldStart = handCount
-            let shieldCount = min(6, max(0, N - shieldStart))
-            var shieldBursts: UInt32 = 0
-            for i in 0..<shieldCount {
-                if (cards[order[shieldStart + i]].flags & SimCardFlag.burst) != 0 {
-                    shieldBursts &+= 1
-                }
-            }
-            counters[3] &+= shieldBursts
-            if shieldBursts >= 1 { counters[4] &+= 1 }
-            if shieldBursts >= 2 { counters[5] &+= 1 }
-
-            let libraryStart = shieldStart + shieldCount
-            // Single-use EX Resource for Going 2nd
-            var exAvailable = !goingFirst
-            var prevEffLevel: UInt8 = 0
-            var prevEffCost: UInt8 = 0
-
-            for t in 1...5 {
-                let effLevel = UInt8(t + (exAvailable ? 1 : 0))
-                let effCost = UInt8(t + (exAvailable ? 1 : 0))
-
-                var seenCount = 0
-                for i in 0..<handCount {
-                    seenIndices[seenCount] = order[i]
-                    seenCount += 1
-                }
-                for d in 0..<t {
-                    let idx = libraryStart + d
-                    if idx >= N { break }
-                    seenIndices[seenCount] = order[idx]
-                    seenCount += 1
-                }
-
-                var playableCount: UInt32 = 0
-                var hasUnitPlay = false
-                var exNeededForPlay = false
-
-                for i in 0..<seenCount {
-                    let c = cards[seenIndices[i]]
-                    if (c.flags & SimCardFlag.proactive) != 0 && c.level <= effLevel && c.cost <= effCost {
-                        playableCount &+= 1
-                        if (c.flags & SimCardFlag.unit) != 0 {
-                            hasUnitPlay = true
-                        }
-                        if exAvailable && (Int(c.level) > t || Int(c.cost) > t) {
-                            exNeededForPlay = true
-                        }
-                    }
-                }
-
-                // Legal on-curve Link check:
-                // Same-turn deploy+pair (u.cost + p.cost <= effCost) OR staggered (u deployed on t-1 + p paired on t).
-                var hasLegalLink = false
-                linkCheck: for i in 0..<seenCount {
-                    let u = cards[seenIndices[i]]
-                    if u.unitLinkMask == 0 || u.level > effLevel { continue }
-                    let uStaggered = (t >= 2) && (u.level <= prevEffLevel) && (u.cost <= prevEffCost)
-                    for j in 0..<seenCount {
-                        if i == j { continue }
-                        let p = cards[seenIndices[j]]
-                        if (u.unitLinkMask & p.pilotLinkMask) == 0 { continue }
-                        if p.level > effLevel { continue }
-                        let sameTurnCostOK = (UInt16(u.cost) + UInt16(p.cost)) <= UInt16(effCost)
-                        let staggeredOK = uStaggered && (p.cost <= effCost)
-                        if sameTurnCostOK || staggeredOK {
-                            hasLegalLink = true
-                            break linkCheck
-                        }
-                    }
-                }
-
-                let baseIdx = 8 + (t - 1) * 4
-                if playableCount > 0 { counters[baseIdx + 0] &+= 1 }
-                if hasUnitPlay { counters[baseIdx + 1] &+= 1 }
-                if hasLegalLink { counters[baseIdx + 2] &+= 1 }
-                counters[baseIdx + 3] &+= playableCount
-
-                prevEffLevel = effLevel
-                prevEffCost = effCost
-                if exAvailable && exNeededForPlay {
-                    exAvailable = false
-                }
-            }
+            _ = simulateOneHandCPU(
+                cards: cards,
+                initialOrder: order,
+                N: N,
+                handCount: handCount,
+                goingFirst: goingFirst,
+                strat: strat,
+                rngState: state,
+                counters: &counters,
+                counterOffset: 0
+            )
         }
+        return counters
+    }
 
+    private static func runCPUSwap(
+        baselineCards: [GPUSimCard],
+        candidateCards: [GPUSimCard],
+        goingFirst: Bool,
+        mulliganStrategy: MulliganStrategy,
+        iterations: Int,
+        baseSeed: UInt64
+    ) -> [UInt32] {
+        var counters = [UInt32](repeating: 0, count: 66)
+        let N = min(baselineCards.count, 64)
+        let handCount = min(5, N)
+        let strat = mulliganStrategy.gpuCode
+        var order = [Int](repeating: 0, count: N)
+
+        for gid in 0..<iterations {
+            var state = splitMix64Mix(baseSeed ^ (UInt64(gid) &* 0xD1B5_4A32_D192_ED03 &+ 0x94D0_49BB_1331_11EB))
+            for i in 0..<N { order[i] = i }
+            if N > 1 {
+                for i in stride(from: N - 1, through: 1, by: -1) {
+                    let j = Int(splitMixNext(&state) % UInt32(i + 1))
+                    order.swapAt(i, j)
+                }
+            }
+            let baseRes = simulateOneHandCPU(
+                cards: baselineCards,
+                initialOrder: order,
+                N: N,
+                handCount: handCount,
+                goingFirst: goingFirst,
+                strat: strat,
+                rngState: state,
+                counters: &counters,
+                counterOffset: 0
+            )
+            let candRes = simulateOneHandCPU(
+                cards: candidateCards,
+                initialOrder: order,
+                N: N,
+                handCount: handCount,
+                goingFirst: goingFirst,
+                strat: strat,
+                rngState: state,
+                counters: &counters,
+                counterOffset: 28
+            )
+            if baseRes.finalMissed && !candRes.finalMissed { counters[56] &+= 1 }
+            if !baseRes.finalMissed && candRes.finalMissed { counters[57] &+= 1 }
+            if baseRes.t2Playable && !candRes.t2Playable { counters[58] &+= 1 }
+            if !baseRes.t2Playable && candRes.t2Playable { counters[59] &+= 1 }
+            if baseRes.t3Playable && !candRes.t3Playable { counters[60] &+= 1 }
+            if !baseRes.t3Playable && candRes.t3Playable { counters[61] &+= 1 }
+            if baseRes.t3Link && !candRes.t3Link { counters[62] &+= 1 }
+            if !baseRes.t3Link && candRes.t3Link { counters[63] &+= 1 }
+            if baseRes.mulliganed && !candRes.mulliganed { counters[64] &+= 1 }
+            if !baseRes.mulliganed && candRes.mulliganed { counters[65] &+= 1 }
+        }
         return counters
     }
 
@@ -729,6 +1006,13 @@ nonisolated final class MetalMonteCarloEngine: Sendable {
     constant uchar FLAG_BURST     = 1 << 4;
     constant uchar FLAG_PROACTIVE = 1 << 5;
 
+    inline ulong splitmix64_mix(ulong x) {
+        ulong z = x + 0x9E3779B97F4A7C15ul;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ul;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBul;
+        return z ^ (z >> 31);
+    }
+
     inline uint splitmix_next(thread ulong &state) {
         state += 0x9E3779B97F4A7C15ul;
         ulong z = state;
@@ -798,6 +1082,196 @@ nonisolated final class MetalMonteCarloEngine: Sendable {
         return proT2;
     }
 
+    struct SingleHandFlags {
+        bool finalMissed;
+        bool mulliganed;
+        bool t2Playable;
+        bool t3Playable;
+        bool t3Link;
+    };
+
+    inline SingleHandFlags simulate_one_hand_gpu(
+        device const GPUSimCard *cards,
+        thread const uchar *initialOrder,
+        uint N,
+        constant GPUSimParams &params,
+        ulong rngState,
+        threadgroup atomic_uint *localCounters,
+        uint counterOffset
+    ) {
+        uchar order[64];
+        for (uint i = 0u; i < N; ++i) {
+            order[i] = initialOrder[i];
+        }
+        ulong state = rngState;
+
+        uint handCount = min(5u, N);
+        uint t1Level = (params.goingFirst != 0u) ? 1u : 2u;
+        uint t1Cost  = (params.goingFirst != 0u) ? 1u : 2u;
+        uint t2Level = (params.goingFirst != 0u) ? 2u : 3u;
+        uint t2Cost  = (params.goingFirst != 0u) ? 2u : 3u;
+
+        bool rawProT1 = false, rawUnitT1 = false, rawProT2 = false, rawUnitT2 = false, rawLink = false;
+        evaluate_opening_hand(cards, order, handCount, t1Level, t1Cost, t2Level, t2Cost, rawProT1, rawUnitT1, rawProT2, rawUnitT2, rawLink);
+
+        bool rawMissed = !satisfies_goal(params.mulliganStrategy, rawProT1, rawUnitT1, rawProT2, rawUnitT2, rawLink);
+        if (rawMissed) {
+            atomic_fetch_add_explicit(&localCounters[counterOffset + 0u], 1u, memory_order_relaxed);
+        }
+
+        bool shouldMulligan = (params.mulliganStrategy != 0u) && rawMissed;
+        bool finalMissed = rawMissed;
+        if (shouldMulligan && N >= 5u) {
+            atomic_fetch_add_explicit(&localCounters[counterOffset + 2u], 1u, memory_order_relaxed);
+
+            if (N >= 10u) {
+                for (uint i = 0u; i < 5u; ++i) {
+                    uchar tmp = order[i];
+                    order[i] = order[5u + i];
+                    order[5u + i] = tmp;
+                }
+                for (uint i = N - 1u; i >= 6u; --i) {
+                    uint span = i - 5u + 1u;
+                    uint j = 5u + (splitmix_next(state) % span);
+                    uchar tmp = order[i];
+                    order[i] = order[j];
+                    order[j] = tmp;
+                }
+            } else {
+                for (uint i = N - 1u; i > 0u; --i) {
+                    uint j = splitmix_next(state) % (i + 1u);
+                    uchar tmp = order[i];
+                    order[i] = order[j];
+                    order[j] = tmp;
+                }
+            }
+
+            bool postProT1 = false, postUnitT1 = false, postProT2 = false, postUnitT2 = false, postLink = false;
+            evaluate_opening_hand(cards, order, handCount, t1Level, t1Cost, t2Level, t2Cost, postProT1, postUnitT1, postProT2, postUnitT2, postLink);
+            finalMissed = !satisfies_goal(params.mulliganStrategy, postProT1, postUnitT1, postProT2, postUnitT2, postLink);
+        }
+
+        if (finalMissed) {
+            atomic_fetch_add_explicit(&localCounters[counterOffset + 1u], 1u, memory_order_relaxed);
+        }
+
+        uint shieldStart = handCount;
+        uint shieldCount = min(6u, N > shieldStart ? N - shieldStart : 0u);
+        uint shieldBursts = 0u;
+        for (uint i = 0u; i < shieldCount; ++i) {
+            if ((cards[order[shieldStart + i]].flags & FLAG_BURST) != 0) {
+                shieldBursts += 1u;
+            }
+        }
+        atomic_fetch_add_explicit(&localCounters[counterOffset + 3u], shieldBursts, memory_order_relaxed);
+        if (shieldBursts >= 1u) {
+            atomic_fetch_add_explicit(&localCounters[counterOffset + 4u], 1u, memory_order_relaxed);
+        }
+        if (shieldBursts >= 2u) {
+            atomic_fetch_add_explicit(&localCounters[counterOffset + 5u], 1u, memory_order_relaxed);
+        }
+
+        uint libraryStart = shieldStart + shieldCount;
+        bool exAvailable = (params.goingFirst == 0u);
+        uint prevEffLevel = 0u;
+        uint prevEffCost = 0u;
+
+        uchar seenIndices[10];
+        bool t2Play = false;
+        bool t3Play = false;
+        bool t3Link = false;
+
+        for (uint t = 1u; t <= 5u; ++t) {
+            uint effLevel = t + (exAvailable ? 1u : 0u);
+            uint effCost  = t + (exAvailable ? 1u : 0u);
+
+            uint seenCount = 0u;
+            for (uint i = 0u; i < handCount; ++i) {
+                seenIndices[seenCount++] = order[i];
+            }
+            for (uint d = 0u; d < t; ++d) {
+                uint idx = libraryStart + d;
+                if (idx >= N) break;
+                seenIndices[seenCount++] = order[idx];
+            }
+            uint availLib = (N > libraryStart) ? (N - libraryStart) : 0u;
+            uint prevSeenCount = handCount + min(t - 1u, availLib);
+
+            uint playableCount = 0u;
+            bool hasUnitPlay = false;
+            bool exNeededForPlay = false;
+
+            for (uint i = 0u; i < seenCount; ++i) {
+                GPUSimCard c = cards[seenIndices[i]];
+                if ((c.flags & FLAG_PROACTIVE) != 0 && is_playable(c, effLevel, effCost)) {
+                    playableCount += 1u;
+                    if ((c.flags & FLAG_UNIT) != 0) {
+                        hasUnitPlay = true;
+                    }
+                    if (exAvailable && (uint(c.level) > t || uint(c.cost) > t)) {
+                        exNeededForPlay = true;
+                    }
+                }
+            }
+
+            bool hasLegalLink = false;
+            bool linkNeededEX = false;
+            for (uint i = 0u; i < seenCount && !hasLegalLink; ++i) {
+                GPUSimCard u = cards[seenIndices[i]];
+                if (u.unitLinkMask == 0ul || uint(u.level) > effLevel) continue;
+                bool uStaggered = (t >= 2u) && (i < prevSeenCount) && (uint(u.level) <= prevEffLevel) && (uint(u.cost) <= prevEffCost);
+                for (uint j = 0u; j < seenCount; ++j) {
+                    if (i == j) continue;
+                    GPUSimCard p = cards[seenIndices[j]];
+                    if ((u.unitLinkMask & p.pilotLinkMask) == 0ul) continue;
+                    if (uint(p.level) > effLevel) continue;
+                    bool sameTurnOK = (uint(u.cost) + uint(p.cost)) <= effCost;
+                    bool staggeredOK = uStaggered && (uint(p.cost) <= effCost);
+                    if (sameTurnOK || staggeredOK) {
+                        hasLegalLink = true;
+                        if (exAvailable) {
+                            bool legalWithoutEX = (uint(u.level) <= t) && (uint(p.level) <= t)
+                                && (((uint(u.cost) + uint(p.cost)) <= t) || (uStaggered && uint(p.cost) <= t));
+                            if (!legalWithoutEX) { linkNeededEX = true; }
+                        }
+                        break;
+                    }
+                }
+            }
+            if (linkNeededEX) { exNeededForPlay = true; }
+
+            uint baseIdx = counterOffset + 8u + (t - 1u) * 4u;
+            if (playableCount > 0u) {
+                atomic_fetch_add_explicit(&localCounters[baseIdx + 0u], 1u, memory_order_relaxed);
+            }
+            if (hasUnitPlay) {
+                atomic_fetch_add_explicit(&localCounters[baseIdx + 1u], 1u, memory_order_relaxed);
+            }
+            if (hasLegalLink) {
+                atomic_fetch_add_explicit(&localCounters[baseIdx + 2u], 1u, memory_order_relaxed);
+            }
+            atomic_fetch_add_explicit(&localCounters[baseIdx + 3u], playableCount, memory_order_relaxed);
+
+            if (t == 2u && playableCount > 0u) { t2Play = true; }
+            if (t == 3u && playableCount > 0u) { t3Play = true; }
+            if (t == 3u && hasLegalLink) { t3Link = true; }
+
+            prevEffLevel = effLevel;
+            prevEffCost = effCost;
+            if (exAvailable && exNeededForPlay) {
+                exAvailable = false;
+            }
+        }
+
+        SingleHandFlags flags;
+        flags.finalMissed = finalMissed;
+        flags.mulliganed = shouldMulligan && (N >= 5u);
+        flags.t2Playable = t2Play;
+        flags.t3Playable = t3Play;
+        flags.t3Link = t3Link;
+        return flags;
+    }
+
     kernel void simulate_gundam_hands(
         device const GPUSimCard *cards [[buffer(0)]],
         constant GPUSimParams &params [[buffer(1)]],
@@ -814,14 +1288,56 @@ nonisolated final class MetalMonteCarloEngine: Sendable {
 
         if (gid < params.iterations && params.deckSize > 0u) {
             uint N = min(params.deckSize, 64u);
-            ulong state = params.baseSeed ^ (ulong(gid) * 0x9E3779B97F4A7C15ul + 0xBF58476D1CE4E5B9ul);
-            (void)splitmix_next(state);
+            ulong state = splitmix64_mix(params.baseSeed ^ (ulong(gid) * 0xD1B54A32D192ED03ul + 0x94D049BB133111EBul));
 
             uchar order[64];
-            for (uint i = 0; i < N; ++i) {
+            for (uint i = 0u; i < N; ++i) {
                 order[i] = uchar(i);
             }
+            if (N > 1u) {
+                for (uint i = N - 1u; i > 0u; --i) {
+                    uint j = splitmix_next(state) % (i + 1u);
+                    uchar tmp = order[i];
+                    order[i] = order[j];
+                    order[j] = tmp;
+                }
+            }
+            (void)simulate_one_hand_gpu(cards, order, N, params, state, localCounters, 0u);
+        }
 
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
+        for (uint i = lid; i < 28u; i += tgSize) {
+            uint val = atomic_load_explicit(&localCounters[i], memory_order_relaxed);
+            if (val > 0u) {
+                atomic_fetch_add_explicit(&counters[i], val, memory_order_relaxed);
+            }
+        }
+    }
+
+    kernel void simulate_gundam_swap(
+        device const GPUSimCard *baselineCards [[buffer(0)]],
+        device const GPUSimCard *candidateCards [[buffer(1)]],
+        constant GPUSimParams &params [[buffer(2)]],
+        device atomic_uint *counters [[buffer(3)]],
+        uint gid [[thread_position_in_grid]],
+        uint lid [[thread_position_in_threadgroup]],
+        uint tgSize [[threads_per_threadgroup]]
+    ) {
+        threadgroup atomic_uint localCounters[66];
+        for (uint i = lid; i < 66u; i += tgSize) {
+            atomic_store_explicit(&localCounters[i], 0u, memory_order_relaxed);
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
+        if (gid < params.iterations && params.deckSize > 0u) {
+            uint N = min(params.deckSize, 64u);
+            ulong state = splitmix64_mix(params.baseSeed ^ (ulong(gid) * 0xD1B54A32D192ED03ul + 0x94D049BB133111EBul));
+
+            uchar order[64];
+            for (uint i = 0u; i < N; ++i) {
+                order[i] = uchar(i);
+            }
             if (N > 1u) {
                 for (uint i = N - 1u; i > 0u; --i) {
                     uint j = splitmix_next(state) % (i + 1u);
@@ -831,157 +1347,24 @@ nonisolated final class MetalMonteCarloEngine: Sendable {
                 }
             }
 
-            uint handCount = min(5u, N);
-            uint t1Level = (params.goingFirst != 0u) ? 1u : 2u;
-            uint t1Cost  = (params.goingFirst != 0u) ? 1u : 2u;
-            uint t2Level = (params.goingFirst != 0u) ? 2u : 3u;
-            uint t2Cost  = (params.goingFirst != 0u) ? 2u : 3u;
+            SingleHandFlags b = simulate_one_hand_gpu(baselineCards, order, N, params, state, localCounters, 0u);
+            SingleHandFlags c = simulate_one_hand_gpu(candidateCards, order, N, params, state, localCounters, 28u);
 
-            bool rawProT1 = false, rawUnitT1 = false, rawProT2 = false, rawUnitT2 = false, rawLink = false;
-            evaluate_opening_hand(cards, order, handCount, t1Level, t1Cost, t2Level, t2Cost, rawProT1, rawUnitT1, rawProT2, rawUnitT2, rawLink);
-
-            bool rawMissed = !satisfies_goal(params.mulliganStrategy, rawProT1, rawUnitT1, rawProT2, rawUnitT2, rawLink);
-            if (rawMissed) {
-                atomic_fetch_add_explicit(&localCounters[0], 1u, memory_order_relaxed);
-            }
-
-            bool shouldMulligan = (params.mulliganStrategy != 0u) && rawMissed;
-
-            bool finalMissed = rawMissed;
-            if (shouldMulligan && N >= 5u) {
-                atomic_fetch_add_explicit(&localCounters[2], 1u, memory_order_relaxed);
-
-                if (N >= 10u) {
-                    // Official Gundam TCG bottom-5 mulligan:
-                    // 1) Draw 5 fresh cards from untouched indices 5..<10 into hand (0..<5)
-                    for (uint i = 0u; i < 5u; ++i) {
-                        uchar tmp = order[i];
-                        order[i] = order[5u + i];
-                        order[5u + i] = tmp;
-                    }
-                    // 2) Shuffle remaining N-5 cards (including returned 5) before dealing 6 Shields
-                    for (uint i = N - 1u; i >= 6u; --i) {
-                        uint span = i - 5u + 1u;
-                        uint j = 5u + (splitmix_next(state) % span);
-                        uchar tmp = order[i];
-                        order[i] = order[j];
-                        order[j] = tmp;
-                    }
-                } else {
-                    // Partial deck (5-9 cards under construction): reshuffle all N cards
-                    for (uint i = N - 1u; i > 0u; --i) {
-                        uint j = splitmix_next(state) % (i + 1u);
-                        uchar tmp = order[i];
-                        order[i] = order[j];
-                        order[j] = tmp;
-                    }
-                }
-
-                bool postProT1 = false, postUnitT1 = false, postProT2 = false, postUnitT2 = false, postLink = false;
-                evaluate_opening_hand(cards, order, handCount, t1Level, t1Cost, t2Level, t2Cost, postProT1, postUnitT1, postProT2, postUnitT2, postLink);
-                finalMissed = !satisfies_goal(params.mulliganStrategy, postProT1, postUnitT1, postProT2, postUnitT2, postLink);
-            }
-
-            if (finalMissed) {
-                atomic_fetch_add_explicit(&localCounters[1], 1u, memory_order_relaxed);
-            }
-
-            uint shieldStart = handCount;
-            uint shieldCount = min(6u, N > shieldStart ? N - shieldStart : 0u);
-            uint shieldBursts = 0u;
-            for (uint i = 0; i < shieldCount; ++i) {
-                if ((cards[order[shieldStart + i]].flags & FLAG_BURST) != 0) {
-                    shieldBursts += 1u;
-                }
-            }
-            atomic_fetch_add_explicit(&localCounters[3], shieldBursts, memory_order_relaxed);
-            if (shieldBursts >= 1u) {
-                atomic_fetch_add_explicit(&localCounters[4], 1u, memory_order_relaxed);
-            }
-            if (shieldBursts >= 2u) {
-                atomic_fetch_add_explicit(&localCounters[5], 1u, memory_order_relaxed);
-            }
-
-            uint libraryStart = shieldStart + shieldCount;
-            bool exAvailable = (params.goingFirst == 0u);
-            uint prevEffLevel = 0u;
-            uint prevEffCost = 0u;
-
-            uchar seenIndices[10];
-
-            for (uint t = 1u; t <= 5u; ++t) {
-                uint effLevel = t + (exAvailable ? 1u : 0u);
-                uint effCost  = t + (exAvailable ? 1u : 0u);
-
-                uint seenCount = 0u;
-                for (uint i = 0u; i < handCount; ++i) {
-                    seenIndices[seenCount++] = order[i];
-                }
-                for (uint d = 0u; d < t; ++d) {
-                    uint idx = libraryStart + d;
-                    if (idx >= N) break;
-                    seenIndices[seenCount++] = order[idx];
-                }
-
-                uint playableCount = 0u;
-                bool hasUnitPlay = false;
-                bool exNeededForPlay = false;
-
-                for (uint i = 0u; i < seenCount; ++i) {
-                    GPUSimCard c = cards[seenIndices[i]];
-                    if ((c.flags & FLAG_PROACTIVE) != 0 && is_playable(c, effLevel, effCost)) {
-                        playableCount += 1u;
-                        if ((c.flags & FLAG_UNIT) != 0) {
-                            hasUnitPlay = true;
-                        }
-                        if (exAvailable && (uint(c.level) > t || uint(c.cost) > t)) {
-                            exNeededForPlay = true;
-                        }
-                    }
-                }
-
-                bool hasLegalLink = false;
-                for (uint i = 0u; i < seenCount && !hasLegalLink; ++i) {
-                    GPUSimCard u = cards[seenIndices[i]];
-                    if (u.unitLinkMask == 0ul || uint(u.level) > effLevel) continue;
-                    bool uStaggered = (t >= 2u) && (uint(u.level) <= prevEffLevel) && (uint(u.cost) <= prevEffCost);
-                    for (uint j = 0u; j < seenCount; ++j) {
-                        if (i == j) continue;
-                        GPUSimCard p = cards[seenIndices[j]];
-                        if ((u.unitLinkMask & p.pilotLinkMask) == 0ul) continue;
-                        if (uint(p.level) > effLevel) continue;
-                        bool sameTurnOK = (uint(u.cost) + uint(p.cost)) <= effCost;
-                        bool staggeredOK = uStaggered && (uint(p.cost) <= effCost);
-                        if (sameTurnOK || staggeredOK) {
-                            hasLegalLink = true;
-                            break;
-                        }
-                    }
-                }
-
-                uint baseIdx = 8u + (t - 1u) * 4u;
-                if (playableCount > 0u) {
-                    atomic_fetch_add_explicit(&localCounters[baseIdx + 0u], 1u, memory_order_relaxed);
-                }
-                if (hasUnitPlay) {
-                    atomic_fetch_add_explicit(&localCounters[baseIdx + 1u], 1u, memory_order_relaxed);
-                }
-                if (hasLegalLink) {
-                    atomic_fetch_add_explicit(&localCounters[baseIdx + 2u], 1u, memory_order_relaxed);
-                }
-                atomic_fetch_add_explicit(&localCounters[baseIdx + 3u], playableCount, memory_order_relaxed);
-
-                prevEffLevel = effLevel;
-                prevEffCost = effCost;
-                if (exAvailable && exNeededForPlay) {
-                    exAvailable = false;
-                }
-            }
+            if (b.finalMissed && !c.finalMissed) { atomic_fetch_add_explicit(&localCounters[56], 1u, memory_order_relaxed); }
+            if (!b.finalMissed && c.finalMissed) { atomic_fetch_add_explicit(&localCounters[57], 1u, memory_order_relaxed); }
+            if (b.t2Playable && !c.t2Playable)   { atomic_fetch_add_explicit(&localCounters[58], 1u, memory_order_relaxed); }
+            if (!b.t2Playable && c.t2Playable)   { atomic_fetch_add_explicit(&localCounters[59], 1u, memory_order_relaxed); }
+            if (b.t3Playable && !c.t3Playable)   { atomic_fetch_add_explicit(&localCounters[60], 1u, memory_order_relaxed); }
+            if (!b.t3Playable && c.t3Playable)   { atomic_fetch_add_explicit(&localCounters[61], 1u, memory_order_relaxed); }
+            if (b.t3Link && !c.t3Link)           { atomic_fetch_add_explicit(&localCounters[62], 1u, memory_order_relaxed); }
+            if (!b.t3Link && c.t3Link)           { atomic_fetch_add_explicit(&localCounters[63], 1u, memory_order_relaxed); }
+            if (b.mulliganed && !c.mulliganed)   { atomic_fetch_add_explicit(&localCounters[64], 1u, memory_order_relaxed); }
+            if (!b.mulliganed && c.mulliganed)   { atomic_fetch_add_explicit(&localCounters[65], 1u, memory_order_relaxed); }
         }
 
         threadgroup_barrier(mem_flags::mem_threadgroup);
 
-        for (uint i = lid; i < 28u; i += tgSize) {
+        for (uint i = lid; i < 66u; i += tgSize) {
             uint val = atomic_load_explicit(&localCounters[i], memory_order_relaxed);
             if (val > 0u) {
                 atomic_fetch_add_explicit(&counters[i], val, memory_order_relaxed);

@@ -15,6 +15,7 @@ struct QuickLogMatchSheet: View {
     var editingRecord: MatchRecord? = nil
 
     @State private var selectedDeckID: UUID?
+    @State private var quickDeckLabel: String = "Quick Match"
     @State private var deckVersionNumber: Int = 1
     @State private var outcome: MatchOutcome = .win
     @State private var turnOrder: TurnOrder = .first
@@ -71,205 +72,203 @@ struct QuickLogMatchSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if decks.isEmpty && editingRecord == nil {
-                    Section {
-                        ContentUnavailableView(
-                            "Create a Deck First",
-                            systemImage: "square.stack.3d.up",
-                            description: Text("Matches are tracked per deck. Create a deck in the Decks tab to start logging games.")
-                        )
-                    }
-                } else {
-                    Section("Deck & Result") {
-                        if !decks.isEmpty {
-                            Picker("Deck", selection: $selectedDeckID) {
-                                if let existing = editingRecord, existing.deck == nil {
-                                    Text("\(existing.resolvedDeckName) (Deleted)")
-                                        .tag(UUID?.none)
-                                }
-                                ForEach(decks) { deck in
-                                    Text("\(deck.name) (v\(deck.currentVersionNumber))")
-                                        .tag(Optional(deck.id))
-                                }
+                Section("Deck & Result") {
+                    if decks.isEmpty && editingRecord == nil {
+                        TextField("Deck Name (saved with match)", text: $quickDeckLabel)
+                    } else if !decks.isEmpty {
+                        Picker("Deck", selection: $selectedDeckID) {
+                            if let existing = editingRecord, existing.deck == nil {
+                                Text("\(existing.resolvedDeckName) (Deleted)")
+                                    .tag(UUID?.none)
                             }
-                            .onChange(of: selectedDeckID) {
-                                guard hasHydrated else { return }
-                                if let deck = selectedDeck {
-                                    deckVersionNumber = deck.currentVersionNumber
-                                    keyCardCode = nil
-                                }
-                            }
-                        } else if let existing = editingRecord {
-                            LabeledContent("Deck", value: "\(existing.resolvedDeckName) (v\(existing.deckVersionNumber))")
-                        }
-
-                        // Outcome 3-button fast selector
-                        HStack(spacing: 8) {
-                            ForEach(MatchOutcome.allCases) { item in
-                                let isSelected = outcome == item
-                                Button {
-                                    outcome = item
-                                } label: {
-                                    Text(item.displayName)
-                                        .font(.subheadline.weight(.bold))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 10)
-                                        .foregroundStyle(isSelected ? .white : item.accentColor)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                .fill(isSelected ? item.accentColor : item.accentColor.opacity(0.14))
-                                        )
-                                }
-                                .buttonStyle(.plain)
+                            ForEach(decks) { deck in
+                                Text("\(deck.name) (v\(deck.currentVersionNumber))")
+                                    .tag(Optional(deck.id))
                             }
                         }
-                        .padding(.vertical, 2)
-
-                        Picker("Turn Order", selection: $turnOrder) {
-                            ForEach(TurnOrder.allCases) { order in
-                                Text(order.displayName).tag(order)
+                        .onChange(of: selectedDeckID) {
+                            guard hasHydrated else { return }
+                            if let deck = selectedDeck {
+                                deckVersionNumber = deck.currentVersionNumber
+                                keyCardCode = nil
                             }
                         }
-                        .pickerStyle(.segmented)
+                    } else if let existing = editingRecord {
+                        LabeledContent("Deck", value: "\(existing.resolvedDeckName) (v\(existing.deckVersionNumber))")
                     }
 
-                    Section("Opponent Matchup") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Opponent Colors (up to 2)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            HStack(spacing: 8) {
-                                ForEach(GundamColor.allCases) { color in
-                                    let isSelected = opponentColors.contains(color)
-                                    Button {
-                                        toggleOpponentColor(color)
-                                    } label: {
-                                        VStack(spacing: 3) {
-                                            Circle()
-                                                .fill(color.swiftUIColor)
-                                                .overlay(
-                                                    Circle()
-                                                        .strokeBorder(isSelected ? Color.primary : Color.primary.opacity(0.2), lineWidth: isSelected ? 2.5 : 0.75)
-                                                )
-                                                .frame(width: 24, height: 24)
-                                            Text(color.shortCode)
-                                                .font(.caption2.weight(isSelected ? .bold : .regular))
-                                                .foregroundStyle(isSelected ? .primary : .secondary)
-                                        }
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 4)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .fill(isSelected ? color.swiftUIColor.opacity(0.18) : .clear)
-                                        )
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-
-                        TextField("Archetype / Deck (e.g. Freedom Control)", text: $opponentArchetype)
-
-                        if !archetypeSuggestions.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 6) {
-                                    ForEach(archetypeSuggestions, id: \.self) { suggestion in
-                                        Button(suggestion) {
-                                            opponentArchetype = suggestion
-                                        }
-                                        .font(.caption.weight(.medium))
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 5)
-                                        .background(.secondary.opacity(0.12), in: Capsule())
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Section("Quick Details (Optional)") {
-                        Toggle("Took Mulligan", isOn: $didMulligan)
-
-                        Picker("Context", selection: $context) {
-                            ForEach(MatchContext.allCases) { ctx in
-                                Label(ctx.displayName, systemImage: ctx.systemImage).tag(ctx)
-                            }
-                        }
-
-                        HStack {
-                            Picker("Session / Event", selection: $selectedSessionID) {
-                                Text("None (Standalone)").tag(UUID?.none)
-                                ForEach(sessions) { session in
-                                    Text(session.displayName).tag(Optional(session.id))
-                                }
-                            }
+                    // Outcome 3-button fast selector
+                    HStack(spacing: 8) {
+                        ForEach(MatchOutcome.allCases) { item in
+                            let isSelected = outcome == item
                             Button {
-                                newSessionName = ""
-                                newSessionLocation = ""
-                                showingNewSession = true
+                                outcome = item
                             } label: {
-                                Image(systemName: "plus.circle.fill")
+                                Text(item.displayName)
+                                    .font(.subheadline.weight(.bold))
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .foregroundStyle(isSelected ? .white : item.accentColor)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(isSelected ? item.accentColor : item.accentColor.opacity(0.14))
+                                    )
                             }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(Color.accentColor)
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Result: \(item.displayName)")
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
-
-                        if !deckCardsForMVP.isEmpty {
-                            Picker("Key / MVP Card", selection: $keyCardCode) {
-                                Text("None").tag(String?.none)
-                                ForEach(deckCardsForMVP) { card in
-                                    Text("\(card.name) (\(card.code))").tag(Optional(card.code))
-                                }
-                            }
-                        }
-
-                        if let deck = selectedDeck, !deck.safeSnapshots.isEmpty {
-                            Stepper("Deck Version: v\(deckVersionNumber)", value: $deckVersionNumber, in: 1...max(deck.currentVersionNumber, 1))
-                        }
-
-                        Picker("Deciding Factor", selection: $decidingFactor) {
-                            Text("None").tag(MatchDecidingFactor?.none)
-                            ForEach(MatchDecidingFactor.allCases) { factor in
-                                Label(factor.displayName, systemImage: factor.systemImage).tag(Optional(factor))
-                            }
-                        }
-
-                        TextField("Notes (misplays, key turns, tech cards...)", text: $notes, axis: .vertical)
-                            .lineLimit(2...5)
                     }
+                    .padding(.vertical, 2)
 
-                    Section {
-                        Toggle(isOn: $isRulesDispute) {
-                            Label("Rules Error / Irregular Game", systemImage: "exclamationmark.shield")
+                    Picker("Turn Order", selection: $turnOrder) {
+                        ForEach(TurnOrder.allCases) { order in
+                            Text(order.displayName).tag(order)
                         }
-                        .tint(.orange)
+                    }
+                    .pickerStyle(.segmented)
+                }
 
-                        if isRulesDispute {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 6) {
-                                    ForEach(MatchRecord.rulesDisputePresets, id: \.self) { preset in
-                                        let isSelected = rulesDisputeReason == preset
-                                        Button(preset) {
-                                            rulesDisputeReason = isSelected ? "" : preset
-                                        }
-                                        .font(.caption.weight(.medium))
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 5)
-                                        .foregroundStyle(isSelected ? .white : .orange)
-                                        .background(
-                                            Capsule().fill(isSelected ? Color.orange : Color.orange.opacity(0.14))
-                                        )
-                                        .buttonStyle(.plain)
+                Section("Opponent Matchup") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Opponent Colors (up to 2)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            ForEach(GundamColor.allCases) { color in
+                                let isSelected = opponentColors.contains(color)
+                                Button {
+                                    toggleOpponentColor(color)
+                                } label: {
+                                    VStack(spacing: 3) {
+                                        Circle()
+                                            .fill(color.swiftUIColor)
+                                            .overlay(
+                                                Circle()
+                                                    .strokeBorder(isSelected ? Color.primary : color.contrastStrokeColor, lineWidth: isSelected ? 2.5 : 0.85)
+                                            )
+                                            .frame(width: 24, height: 24)
+                                        Text(color.shortCode)
+                                            .font(.caption2.weight(isSelected ? .bold : .regular))
+                                            .foregroundStyle(isSelected ? .primary : .secondary)
                                     }
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(isSelected ? color.swiftUIColor.opacity(0.18) : .clear)
+                                    )
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("\(color.rawValue) opponent color")
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                            }
+                        }
+                    }
+
+                    TextField("Opponent's deck (e.g. Blue/White Wing, Zeon Rush)", text: $opponentArchetype)
+
+                    if !archetypeSuggestions.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(archetypeSuggestions, id: \.self) { suggestion in
+                                    Button(suggestion) {
+                                        opponentArchetype = suggestion
+                                    }
+                                    .font(.caption.weight(.medium))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(.secondary.opacity(0.12), in: Capsule())
+                                    .buttonStyle(.borderless)
                                 }
                             }
-
-                            TextField("What happened? (optional)", text: $rulesDisputeReason)
                         }
-                    } footer: {
-                        Text("Flagged games stay in your match history and sessions, but are excluded from deck win-rate stats by default.")
                     }
+                }
+
+                Section("Details (Optional)") {
+                    Toggle("Took Mulligan", isOn: $didMulligan)
+
+                    Picker("Play Setting", selection: $context) {
+                        ForEach(MatchContext.allCases) { ctx in
+                            Label(ctx.displayName, systemImage: ctx.systemImage).tag(ctx)
+                        }
+                    }
+
+                    HStack {
+                        Picker("Session / Event", selection: $selectedSessionID) {
+                            Text("None").tag(UUID?.none)
+                            ForEach(sessions) { session in
+                                Text(session.displayName).tag(Optional(session.id))
+                            }
+                        }
+                        Button {
+                            newSessionName = ""
+                            newSessionLocation = ""
+                            showingNewSession = true
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.title3)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityLabel("Create new session")
+                    }
+
+                    if !deckCardsForMVP.isEmpty {
+                        Picker("Key / MVP Card", selection: $keyCardCode) {
+                            Text("None").tag(String?.none)
+                            ForEach(deckCardsForMVP) { card in
+                                Text("\(card.name) (\(card.code))").tag(Optional(card.code))
+                            }
+                        }
+                    }
+
+                    if let deck = selectedDeck, !deck.safeSnapshots.isEmpty {
+                        Stepper("Deck Version: v\(deckVersionNumber)", value: $deckVersionNumber, in: 1...max(deck.currentVersionNumber, 1))
+                    }
+
+                    Picker("Deciding Factor", selection: $decidingFactor) {
+                        Text("None").tag(MatchDecidingFactor?.none)
+                        ForEach(MatchDecidingFactor.allCases) { factor in
+                            Label(factor.displayName, systemImage: factor.systemImage).tag(Optional(factor))
+                        }
+                    }
+
+                    TextField("Notes (misplays, key turns, tech cards...)", text: $notes, axis: .vertical)
+                        .lineLimit(2...5)
+                }
+
+                Section {
+                    Toggle(isOn: $isRulesDispute) {
+                        Label("Flag as Irregular Game", systemImage: "exclamationmark.shield")
+                    }
+                    .tint(.orange)
+
+                    if isRulesDispute {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(MatchRecord.rulesDisputePresets, id: \.self) { preset in
+                                    let isSelected = rulesDisputeReason == preset
+                                    Button(preset) {
+                                        rulesDisputeReason = isSelected ? "" : preset
+                                    }
+                                    .font(.caption.weight(.medium))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .foregroundStyle(isSelected ? .white : .orange)
+                                    .background(
+                                        Capsule().fill(isSelected ? Color.orange : Color.orange.opacity(0.14))
+                                    )
+                                    .buttonStyle(.borderless)
+                                }
+                            }
+                        }
+
+                        TextField("What happened? (optional)", text: $rulesDisputeReason)
+                    }
+                } footer: {
+                    Text("Flagged games stay in your match history and sessions, but are excluded from deck win rate stats by default.")
                 }
             }
             .navigationTitle(editingRecord == nil ? "Log Match" : "Edit Match")
@@ -283,10 +282,9 @@ struct QuickLogMatchSheet: View {
                         saveMatch()
                     }
                     .fontWeight(.semibold)
-                    .disabled(selectedDeck == nil && editingRecord == nil)
                 }
             }
-            .alert("New Session / Tournament", isPresented: $showingNewSession) {
+            .alert("New Session", isPresented: $showingNewSession) {
                 TextField("Name (e.g. Friday Locals)", text: $newSessionName)
                 TextField("Location / Store (optional)", text: $newSessionLocation)
                 Button("Cancel", role: .cancel) {}
@@ -294,7 +292,7 @@ struct QuickLogMatchSheet: View {
                     let trimmedName = newSessionName.trimmingCharacters(in: .whitespacesAndNewlines)
                     let trimmedLoc = newSessionLocation.trimmingCharacters(in: .whitespacesAndNewlines)
                     let session = MatchSession(
-                        name: trimmedName.isEmpty ? "Local Shop Session" : trimmedName,
+                        name: trimmedName.isEmpty ? "Locals Session" : trimmedName,
                         context: context,
                         location: trimmedLoc
                     )
@@ -375,10 +373,12 @@ struct QuickLogMatchSheet: View {
             return
         }
 
-        guard let deck = selectedDeck else { return }
+        let deck = selectedDeck
+        let trimmedQuick = quickDeckLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let deckNameSnapshot = deck?.name ?? (trimmedQuick.isEmpty ? "Quick Match" : trimmedQuick)
         let record = MatchRecord(
-            deckNameSnapshot: deck.name,
-            deckVersionNumber: deckVersionNumber,
+            deckNameSnapshot: deckNameSnapshot,
+            deckVersionNumber: deck?.currentVersionNumber ?? 1,
             outcome: outcome,
             turnOrder: turnOrder,
             opponentColors: orderedColors,
@@ -395,7 +395,7 @@ struct QuickLogMatchSheet: View {
         modelContext.insert(record)
         record.deck = deck
         record.session = selectedSession
-        deck.updatedAt = Date()
+        deck?.updatedAt = Date()
         dismiss()
     }
 }

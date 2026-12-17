@@ -102,12 +102,65 @@ nonisolated struct MonteCarloReport: Hashable, Sendable {
     }
 }
 
+nonisolated struct PairedSwapSignificance: Hashable, Sendable {
+    let discordantBaselineOnly: Int // n10
+    let discordantCandidateOnly: Int // n01
+    let iterations: Int
+
+    /// Exact McNemar standard error for paired CRN binary difference `(candidate - baseline)`.
+    var standardError: Double {
+        let totalDisc = Double(discordantBaselineOnly + discordantCandidateOnly)
+        guard iterations > 0, totalDisc > 0 else { return 0 }
+        return sqrt(totalDisc) / Double(iterations)
+    }
+
+    var zScore: Double {
+        let totalDisc = Double(discordantBaselineOnly + discordantCandidateOnly)
+        guard totalDisc > 0 else { return 0 }
+        return abs(Double(discordantCandidateOnly - discordantBaselineOnly)) / sqrt(totalDisc)
+    }
+
+    /// True when the paired McNemar test is significant at 95% confidence (`|z| >= 1.96`).
+    var isSignificant: Bool {
+        zScore >= 1.96
+    }
+}
+
 nonisolated struct WhatIfSwapReport: Hashable, Sendable {
     let cutCard: Card
     let addCard: Card
     let swapCount: Int
     let baseline: MonteCarloReport
     let candidate: MonteCarloReport
+    let brickSig: PairedSwapSignificance?
+    let t2PlayableSig: PairedSwapSignificance?
+    let t3PlayableSig: PairedSwapSignificance?
+    let t3LinkSig: PairedSwapSignificance?
+    let mulliganSig: PairedSwapSignificance?
+
+    init(
+        cutCard: Card,
+        addCard: Card,
+        swapCount: Int,
+        baseline: MonteCarloReport,
+        candidate: MonteCarloReport,
+        brickSig: PairedSwapSignificance? = nil,
+        t2PlayableSig: PairedSwapSignificance? = nil,
+        t3PlayableSig: PairedSwapSignificance? = nil,
+        t3LinkSig: PairedSwapSignificance? = nil,
+        mulliganSig: PairedSwapSignificance? = nil
+    ) {
+        self.cutCard = cutCard
+        self.addCard = addCard
+        self.swapCount = swapCount
+        self.baseline = baseline
+        self.candidate = candidate
+        self.brickSig = brickSig
+        self.t2PlayableSig = t2PlayableSig
+        self.t3PlayableSig = t3PlayableSig
+        self.t3LinkSig = t3LinkSig
+        self.mulliganSig = mulliganSig
+    }
 
     var brickDelta: Double {
         candidate.postMulliganBrickRate - baseline.postMulliganBrickRate

@@ -23,6 +23,7 @@ struct SoloCopilotView: View {
     @State private var lastMarkedToast: String? = nil
     @State private var lastMarkedCardCode: String? = nil
     @State private var toastTask: Task<Void, Never>? = nil
+    @State private var isTableSafeMode = false
 
     private var filteredTrackedCards: [TrackedCardState] {
         let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -56,7 +57,7 @@ struct SoloCopilotView: View {
         VStack(spacing: 0) {
             topControlBar
 
-            if horizontalSizeClass == .regular {
+            if horizontalSizeClass == .regular && !isTableSafeMode {
                 HStack(spacing: 0) {
                     boardControlsPane
                         .frame(maxWidth: 420)
@@ -68,9 +69,15 @@ struct SoloCopilotView: View {
                     VStack(spacing: 16) {
                         opponentStrip
                         yourBoardCard
-                        liveDeckTrackerSection
+                        if !isTableSafeMode {
+                            liveDeckTrackerSection
+                        } else {
+                            tableSafeCollapsedBanner
+                        }
                     }
                     .padding()
+                    .frame(maxWidth: 720)
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
@@ -117,7 +124,7 @@ struct SoloCopilotView: View {
             titleVisibility: .visible
         ) {
             if let base = pendingDeployBase {
-                Button("Deploy & Take 1 Shield to Hand") {
+                Button("Deploy & Add 1 Shield to Hand") {
                     liveMatch.deployBase(forYou: true, name: base.name, hp: max(base.hp, 1), takeShieldToHand: true)
                     pendingDeployBase = nil
                     hapticCounter += 1
@@ -130,7 +137,7 @@ struct SoloCopilotView: View {
             }
             Button("Cancel", role: .cancel) { pendingDeployBase = nil }
         } message: {
-            Text("Main Deck Bases normally add 1 of your Shields to your hand on [Deploy].")
+            Text("Main Deck Bases normally add 1 of your Shields to your hand when deployed.")
         }
     }
 
@@ -152,22 +159,30 @@ struct SoloCopilotView: View {
                 Button {
                     onLeaveLive()
                 } label: {
-                    Image(systemName: "chevron.left.circle.fill")
-                        .font(.title3)
+                    Label("Decks", systemImage: "chevron.left")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
                         .foregroundStyle(.secondary)
-                        .frame(width: 32, height: 32)
+                        .background(Color.secondary.opacity(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Switch to Decks tab while keeping match live")
             }
 
-            Text(liveMatch.activeTurnLabel)
-                .font(.caption.weight(.bold).monospacedDigit())
-                .contentTransition(.numericText())
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background((liveMatch.isYourTurn ? Color.blue : Color.red).opacity(0.16), in: Capsule())
-                .foregroundStyle(liveMatch.isYourTurn ? Color.blue : Color.red)
+            HStack(spacing: 4) {
+                Text(liveMatch.activeTurnLabel)
+                if liveMatch.isOvertime {
+                    Text("· Extra T\(liveMatch.overtimeExtraTurn)")
+                        .foregroundStyle(.red)
+                }
+            }
+            .font(.caption.weight(.bold).monospacedDigit())
+            .contentTransition(.numericText())
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background((liveMatch.isYourTurn ? Color.blue : Color.red).opacity(0.16), in: Capsule())
+            .foregroundStyle(liveMatch.isYourTurn ? Color.blue : Color.red)
 
             Button {
                 liveMatch.toggleTimer()
@@ -179,6 +194,10 @@ struct SoloCopilotView: View {
                     Text(liveMatch.formattedTimer)
                         .font(.caption.weight(.bold).monospacedDigit())
                         .contentTransition(.numericText())
+                    if liveMatch.isOvertime {
+                        Text("· TB \(liveMatch.yourBoard.shieldAndBaseCount)–\(liveMatch.opponentBoard.shieldAndBaseCount)")
+                            .font(.caption2.weight(.bold).monospacedDigit())
+                    }
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
@@ -188,19 +207,22 @@ struct SoloCopilotView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(liveMatch.isTimerRunning ? "Pause round timer" : "Resume round timer")
 
-            if liveMatch.isTimerEnabled {
-                Menu {
-                    Button("+1 min") { liveMatch.adjustTimer(deltaSeconds: 60) }
-                    Button("+5 min") { liveMatch.adjustTimer(deltaSeconds: 300) }
-                    Button("-1 min") { liveMatch.adjustTimer(deltaSeconds: -60) }
-                } label: {
-                    Image(systemName: "clock.badge.questionmark")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 30, height: 30)
+            Menu {
+                Toggle("Table-Safe Mode (Hide Tracker)", isOn: $isTableSafeMode)
+                if liveMatch.isTimerEnabled {
+                    Divider()
+                    Button("Timer +1 min") { liveMatch.adjustTimer(deltaSeconds: 60) }
+                    Button("Timer +5 min") { liveMatch.adjustTimer(deltaSeconds: 300) }
+                    Button("Timer -1 min") { liveMatch.adjustTimer(deltaSeconds: -60) }
                 }
-                .accessibilityLabel("Adjust round timer")
+            } label: {
+                Image(systemName: isTableSafeMode ? "eye.slash.circle.fill" : "ellipsis.circle")
+                    .font(.body)
+                    .foregroundStyle(isTableSafeMode ? Color.orange : Color.secondary)
+                    .frame(minWidth: 34, minHeight: 34)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("Match options and timer")
 
             Spacer(minLength: 4)
 
@@ -210,7 +232,8 @@ struct SoloCopilotView: View {
             } label: {
                 Image(systemName: "arrow.uturn.backward.circle.fill")
                     .font(.title3)
-                    .frame(width: 34, height: 34)
+                    .frame(minWidth: 36, minHeight: 36)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(liveMatch.canUndo ? Color.primary : Color.secondary.opacity(0.3))
@@ -220,12 +243,10 @@ struct SoloCopilotView: View {
             Button("Finish") {
                 onEndMatch()
             }
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .foregroundStyle(.white)
-            .background(Color.red, in: Capsule())
-            .buttonStyle(.plain)
+            .font(.caption.weight(.bold))
+            .buttonStyle(.borderedProminent)
+            .tint(.red)
+            .controlSize(.small)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -264,7 +285,7 @@ struct SoloCopilotView: View {
                     }
                 }
                 Spacer()
-                Text("Lv. \(opp.effectiveLevel) · Active \(opp.activeResources)")
+                Text("Lv.\(opp.effectiveLevel) · Active \(opp.activeResources)")
                     .font(.caption.weight(.bold).monospacedDigit())
                     .contentTransition(.numericText())
                     .foregroundStyle(.secondary)
@@ -317,8 +338,8 @@ struct SoloCopilotView: View {
                                 hapticCounter += 1
                             } label: {
                                 Image(systemName: "minus.circle.fill")
-                                    .font(.body)
-                                    .frame(width: 28, height: 28)
+                                    .font(.title3)
+                                    .frame(width: 40, height: 40)
                                     .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain)
@@ -342,8 +363,8 @@ struct SoloCopilotView: View {
                                 hapticCounter += 1
                             } label: {
                                 Image(systemName: "plus.circle.fill")
-                                    .font(.body)
-                                    .frame(width: 28, height: 28)
+                                    .font(.title3)
+                                    .frame(width: 40, height: 40)
                                     .foregroundStyle(.teal)
                             }
                             .buttonStyle(.plain)
@@ -397,11 +418,11 @@ struct SoloCopilotView: View {
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-            HStack(spacing: 2) {
+            HStack(spacing: 4) {
                 Button(action: onMinus) {
                     Image(systemName: "minus.circle.fill")
-                        .font(.body)
-                        .frame(width: 28, height: 28)
+                        .font(.title3)
+                        .frame(width: 40, height: 40)
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
@@ -413,13 +434,13 @@ struct SoloCopilotView: View {
                     .foregroundStyle(tint)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-                    .frame(minWidth: 24)
+                    .frame(minWidth: 28)
                     .layoutPriority(1)
 
                 Button(action: onPlus) {
                     Image(systemName: "plus.circle.fill")
-                        .font(.body)
-                        .frame(width: 28, height: 28)
+                        .font(.title3)
+                        .frame(width: 40, height: 40)
                         .foregroundStyle(tint)
                 }
                 .buttonStyle(.plain)
@@ -448,8 +469,8 @@ struct SoloCopilotView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("Lv. \(board.effectiveLevel)")
-                    .font(.headline.monospacedDigit())
+                Text("Lv.\(board.effectiveLevel) · \(board.activeResources) Active\(board.hasEXResource ? " +\(board.exResources) EX" : "")")
+                    .font(.subheadline.weight(.bold).monospacedDigit())
                     .contentTransition(.numericText())
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
@@ -608,11 +629,11 @@ struct SoloCopilotView: View {
 
             Divider()
 
-            // Resources (Total / Active / EX 0-5) + Full-Width End Turn Button
+            // Resources: 2 + 1 spacious layout (40×40pt targets) + native End Turn Button
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
                     compactCounterBox(
-                        title: "Total Res",
+                        title: "Total Resources",
                         value: "\(board.resources)",
                         tint: .green,
                         minusLabel: "Decrease total resources",
@@ -629,33 +650,28 @@ struct SoloCopilotView: View {
                         onMinus: { liveMatch.adjustActiveResources(forYou: true, delta: -1); hapticCounter += 1 },
                         onPlus: { liveMatch.adjustActiveResources(forYou: true, delta: 1); hapticCounter += 1 }
                     )
-                    compactCounterBox(
-                        title: "EX (0–5)",
-                        value: "\(board.exResources)",
-                        tint: .orange,
-                        minusLabel: "Spend 1 EX Resource",
-                        plusLabel: "Add 1 EX Resource",
-                        onMinus: { liveMatch.adjustEXResources(forYou: true, delta: -1); hapticCounter += 1 },
-                        onPlus: { liveMatch.adjustEXResources(forYou: true, delta: 1); hapticCounter += 1 }
-                    )
                 }
+
+                compactCounterBox(
+                    title: "EX Resources (0–5)",
+                    value: "\(board.exResources)",
+                    tint: .orange,
+                    minusLabel: "Spend 1 EX Resource",
+                    plusLabel: "Add 1 EX Resource",
+                    onMinus: { liveMatch.adjustEXResources(forYou: true, delta: -1); hapticCounter += 1 },
+                    onPlus: { liveMatch.adjustEXResources(forYou: true, delta: 1); hapticCounter += 1 }
+                )
 
                 Button {
                     liveMatch.endTurn()
                     hapticCounter += 1
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "forward.fill")
-                        Text("End Turn")
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                    }
-                    .font(.subheadline.weight(.bold))
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .foregroundStyle(.white)
-                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Label("End Turn (+1 Res & Untap)", systemImage: "forward.fill")
+                        .font(.subheadline.weight(.bold))
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
             }
 
             HStack {
@@ -663,18 +679,41 @@ struct SoloCopilotView: View {
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                 if liveMatch.totalSeenCount > 0 {
-                    Button("Mulligan Reset") {
+                    Button("Reset Seen Cards") {
                         liveMatch.resetSeenForMulligan()
                         hapticCounter += 1
                     }
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .buttonStyle(.bordered)
-                    .controlSize(.mini)
+                    .controlSize(.small)
                 }
             }
         }
         .padding(14)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var tableSafeCollapsedBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "eye.slash.fill")
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Table-Safe Mode Active")
+                    .font(.caption.weight(.bold))
+                Text("Live Deck Tracker is hidden for in-store tournament play.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Show") {
+                isTableSafeMode = false
+            }
+            .font(.caption.weight(.semibold))
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     // MARK: - Live Deck Tracker
@@ -714,7 +753,7 @@ struct SoloCopilotView: View {
             }
 
             if liveMatch.isTrackerDesynced {
-                Label("Marked more seen cards than remaining Shields allow — tap Undo or restore a copy.", systemImage: "exclamationmark.triangle.fill")
+                Label("More cards marked seen than left in deck — tap Undo or restore a copy.", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.orange)
             }

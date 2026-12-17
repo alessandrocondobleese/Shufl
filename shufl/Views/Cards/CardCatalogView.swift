@@ -257,10 +257,11 @@ struct CardCatalogView: View {
                                 )
                                 if card.variants.count > 1 {
                                     Text("+\(card.variants.count - 1)")
-                                        .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                        .font(.caption2.weight(.bold).monospacedDigit())
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 2)
-                                        .background(.ultraThinMaterial, in: Capsule())
+                                        .background(.regularMaterial, in: Capsule())
+                                        .overlay(Capsule().strokeBorder(.primary.opacity(0.18), lineWidth: 0.75))
                                         .padding(4)
                                 }
                             }
@@ -279,7 +280,7 @@ struct CardCatalogView: View {
                                         .foregroundStyle(card.isBaseLike ? .teal : .orange)
                                 }
                                 if !card.isResourceLike && !card.isUnitToken && !card.isEXBase {
-                                    Text("L\(card.level)·C\(card.cost)")
+                                    Text("Lv.\(card.level)·C\(card.cost)")
                                         .font(.caption2.weight(.medium).monospacedDigit())
                                         .foregroundStyle(.secondary)
                                 }

@@ -217,57 +217,75 @@ struct AnalyticsCompareTab: View {
     }
 
     private func deltaKPIGrid(_ comp: DeckComparisonReport) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
-            StatMetricTile(
-                title: "Avg Level (A → B)",
-                value: "\(String(format: "%.2f", comp.reportA.averageLevel)) → \(String(format: "%.2f", comp.reportB.averageLevel))",
-                subtitle: signedFloat(comp.avgLevelDelta)
-            )
-            StatMetricTile(
-                title: "Avg Cost (A → B)",
-                value: "\(String(format: "%.2f", comp.reportA.averageCost)) → \(String(format: "%.2f", comp.reportB.averageCost))",
-                subtitle: signedFloat(comp.avgCostDelta)
-            )
-            StatMetricTile(
-                title: "Burst Cards",
-                value: "\(comp.reportA.burstOdds.burstCount) → \(comp.reportB.burstOdds.burstCount)",
-                subtitle: "Change: \(signedInt(comp.burstCountDelta))",
-                tint: comp.burstCountDelta > 0 ? .green : (comp.burstCountDelta < 0 ? .orange : .primary)
-            )
-            StatMetricTile(
-                title: "Active Link Pairs",
-                value: "\(comp.reportA.linkSynergy.totalLinkPairCount) → \(comp.reportB.linkSynergy.totalLinkPairCount)",
-                subtitle: "Change: \(signedInt(comp.linkPairsDelta))",
-                tint: comp.linkPairsDelta > 0 ? .green : (comp.linkPairsDelta < 0 ? .orange : .primary)
-            )
-            let unitDelta = comp.reportB.unitCount - comp.reportA.unitCount
-            let pilotDelta = comp.reportB.totalPilotSlotCount - comp.reportA.totalPilotSlotCount
-            let cmdDelta = comp.reportB.totalCommandSlotCount - comp.reportA.totalCommandSlotCount
-            let baseDelta = comp.reportB.baseCount - comp.reportA.baseCount
-            let blockA = comp.reportA.keywordCounts.first(where: { $0.keyword == .blocker })?.count ?? 0
-            let blockB = comp.reportB.keywordCounts.first(where: { $0.keyword == .blocker })?.count ?? 0
+        let blockA = comp.reportA.keywordCounts.first(where: { $0.keyword == .blocker })?.count ?? 0
+        let blockB = comp.reportB.keywordCounts.first(where: { $0.keyword == .blocker })?.count ?? 0
 
-            StatMetricTile(
-                title: "Units / Pilots",
-                value: "\(comp.reportA.unitCount)/\(comp.reportA.totalPilotSlotCount) → \(comp.reportB.unitCount)/\(comp.reportB.totalPilotSlotCount)",
-                subtitle: "Units \(signedInt(unitDelta)) · Pilots \(signedInt(pilotDelta))"
-            )
-            StatMetricTile(
-                title: "Cmd / Bases / Blockers",
-                value: "\(comp.reportA.totalCommandSlotCount)/\(comp.reportA.baseCount)/\(blockA) → \(comp.reportB.totalCommandSlotCount)/\(comp.reportB.baseCount)/\(blockB)",
-                subtitle: "Cmd \(signedInt(cmdDelta)) · Bases \(signedInt(baseDelta)) · Blockers \(signedInt(blockB - blockA))"
-            )
+        let rows: [(label: String, a: String, b: String, delta: String, tint: Color)] = [
+            ("Avg Level", String(format: "%.2f", comp.reportA.averageLevel), String(format: "%.2f", comp.reportB.averageLevel), signedShortFloat(comp.avgLevelDelta), .secondary),
+            ("Avg Cost", String(format: "%.2f", comp.reportA.averageCost), String(format: "%.2f", comp.reportB.averageCost), signedShortFloat(comp.avgCostDelta), .secondary),
+            ("Units", "\(comp.reportA.unitCount)", "\(comp.reportB.unitCount)", signedInt(comp.reportB.unitCount - comp.reportA.unitCount), .secondary),
+            ("Pilots", "\(comp.reportA.totalPilotSlotCount)", "\(comp.reportB.totalPilotSlotCount)", signedInt(comp.reportB.totalPilotSlotCount - comp.reportA.totalPilotSlotCount), .secondary),
+            ("Commands", "\(comp.reportA.totalCommandSlotCount)", "\(comp.reportB.totalCommandSlotCount)", signedInt(comp.reportB.totalCommandSlotCount - comp.reportA.totalCommandSlotCount), .secondary),
+            ("Bases", "\(comp.reportA.baseCount)", "\(comp.reportB.baseCount)", signedInt(comp.reportB.baseCount - comp.reportA.baseCount), .secondary),
+            ("Blockers", "\(blockA)", "\(blockB)", signedInt(blockB - blockA), .secondary),
+            ("Burst Cards", "\(comp.reportA.burstOdds.burstCount)", "\(comp.reportB.burstOdds.burstCount)", signedInt(comp.burstCountDelta), .secondary),
+            ("Link Pairs", "\(comp.reportA.linkSynergy.totalLinkPairCount)", "\(comp.reportB.linkSynergy.totalLinkPairCount)", signedInt(comp.linkPairsDelta), .secondary),
+        ]
+
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Deck Metrics (A → B)")
+                .font(.headline)
+
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                GridRow {
+                    Text("Metric")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
+                    Text("A")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .gridColumnAlignment(.trailing)
+                    Text("B")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color.accentColor)
+                        .gridColumnAlignment(.trailing)
+                    Text("Δ")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .gridColumnAlignment(.trailing)
+                }
+                Divider()
+                ForEach(rows, id: \.label) { row in
+                    GridRow {
+                        Text(row.label)
+                            .font(.caption.weight(.medium))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(row.a)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Text(row.b)
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                        Text(row.delta)
+                            .font(.caption2.weight(.bold).monospacedDigit())
+                            .foregroundStyle(row.delta == "0" || row.delta == "0.00" ? .secondary : Color.accentColor)
+                    }
+                }
+            }
+
             if let splitA = comp.matchSplitA, let splitB = comp.matchSplitB {
                 let wrDelta = comp.winRateDelta ?? 0
                 let lowSample = splitA.total < 5 || splitB.total < 5
                 StatMetricTile(
                     title: "Match Win Rate",
                     value: "\(splitA.winRate.percentFormatted) → \(splitB.winRate.percentFormatted)",
-                    subtitle: "\(splitA.recordString) vs \(splitB.recordString)\(lowSample ? " (Small sample)" : "")",
-                    tint: lowSample ? .secondary : (wrDelta >= 0 ? .green : .red)
+                    subtitle: "\(splitA.recordString) vs \(splitB.recordString)\(lowSample ? " (Small sample)" : " (\(wrDelta.ppDeltaFormatted))")",
+                    tint: lowSample ? .secondary : (wrDelta >= 0 ? .green : .red),
+                    surface: .nested
                 )
             }
         }
+        .padding(14)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func metalTempoDeltaCard(
@@ -325,27 +343,35 @@ struct AnalyticsCompareTab: View {
             if let simA, let simB {
                 let brickDelta = simB.postMulliganBrickRate - simA.postMulliganBrickRate
                 let t2Delta = (simB.turnMetrics(2)?.anyPlayableRate ?? 0) - (simA.turnMetrics(2)?.anyPlayableRate ?? 0)
-                let linkDelta = (simB.turnMetrics(3)?.onCurveLinkRate ?? 0) - (simA.turnMetrics(3)?.onCurveLinkRate ?? 0)
+                let linkA = simA.turnMetrics(3)?.onCurveLinkRate ?? 0
+                let linkB = simB.turnMetrics(3)?.onCurveLinkRate ?? 0
+                let linkDelta = linkB - linkA
+                let sigThreshold = 0.01 // 1.0 pp significance threshold prevents Monte Carlo noise coloring
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 8)], spacing: 8) {
                     StatMetricTile(
                         title: "Slow Hands",
                         value: "\(simA.postMulliganBrickRate.percentFormatted) → \(simB.postMulliganBrickRate.percentFormatted)",
-                        subtitle: "Change: \(signedPercent(brickDelta))",
-                        tint: brickDelta < -0.005 ? .green : (brickDelta > 0.005 ? .red : .primary)
+                        subtitle: brickDelta.ppDeltaFormatted,
+                        tint: brickDelta <= -sigThreshold ? .green : (brickDelta >= sigThreshold ? .red : .primary),
+                        surface: .nested
                     )
                     StatMetricTile(
                         title: "Turn 2 Play",
                         value: "\((simA.turnMetrics(2)?.anyPlayableRate ?? 0).percentFormatted) → \((simB.turnMetrics(2)?.anyPlayableRate ?? 0).percentFormatted)",
-                        subtitle: "Change: \(signedPercent(t2Delta))",
-                        tint: t2Delta > 0.005 ? .green : (t2Delta < -0.005 ? .red : .primary)
+                        subtitle: t2Delta.ppDeltaFormatted,
+                        tint: t2Delta >= sigThreshold ? .green : (t2Delta <= -sigThreshold ? .red : .primary),
+                        surface: .nested
                     )
-                    StatMetricTile(
-                        title: "Turn 3 Link",
-                        value: "\((simA.turnMetrics(3)?.onCurveLinkRate ?? 0).percentFormatted) → \((simB.turnMetrics(3)?.onCurveLinkRate ?? 0).percentFormatted)",
-                        subtitle: "Change: \(signedPercent(linkDelta))",
-                        tint: linkDelta > 0.005 ? .green : (linkDelta < -0.005 ? .red : .primary)
-                    )
+                    if linkA > 0 || linkB > 0 {
+                        StatMetricTile(
+                            title: "Turn 3 Link",
+                            value: "\(linkA.percentFormatted) → \(linkB.percentFormatted)",
+                            subtitle: linkDelta.ppDeltaFormatted,
+                            tint: linkDelta >= sigThreshold ? .green : (linkDelta <= -sigThreshold ? .red : .primary),
+                            surface: .nested
+                        )
+                    }
                 }
             } else if !canSimulate {
                 Text("Add Main Deck cards to both builds before comparing playability.")
@@ -394,7 +420,7 @@ struct AnalyticsCompareTab: View {
             HStack(spacing: 12) {
                 Label("A: \(comp.labelA)", systemImage: "square.fill")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary.opacity(0.68))
                     .lineLimit(1)
                 Label("B: \(comp.labelB)", systemImage: "square.fill")
                     .font(.caption2)
@@ -405,14 +431,15 @@ struct AnalyticsCompareTab: View {
             Chart(bars) { bar in
                 BarMark(
                     x: .value(curveKind.rawValue, bar.bucket),
-                    y: .value("Count", bar.count)
+                    y: .value("Cards", bar.count)
                 )
                 .foregroundStyle(by: .value("Build", bar.build))
                 .position(by: .value("Build", bar.build))
                 .cornerRadius(4)
             }
+            .chartYAxisLabel("Cards")
             .chartForegroundStyleScale([
-                "A": Color.secondary.opacity(0.45),
+                "A": Color.secondary.opacity(0.68),
                 "B": Color.accentColor,
             ])
             .chartLegend(.hidden)
@@ -496,19 +523,22 @@ struct AnalyticsCompareTab: View {
         isSimulatingTempo = true
         let first = simGoingFirst
         let strat = simMulliganStrategy
+        let sharedSeed = UInt64.random(in: 1...UInt64.max)
         simTask = Task {
             defer { isSimulatingTempo = false }
             async let a = MetalMonteCarloEngine.shared.simulate(
                 entries: entriesA,
                 goingFirst: first,
                 mulliganStrategy: strat,
-                iterations: 60_000
+                iterations: 60_000,
+                seed: sharedSeed
             )
             async let b = MetalMonteCarloEngine.shared.simulate(
                 entries: entriesB,
                 goingFirst: first,
                 mulliganStrategy: strat,
-                iterations: 60_000
+                iterations: 60_000,
+                seed: sharedSeed
             )
             let (resA, resB) = await (a, b)
             guard !Task.isCancelled else { return }
@@ -521,13 +551,8 @@ struct AnalyticsCompareTab: View {
         val > 0 ? "+\(val)" : "\(val)"
     }
 
-    private func signedFloat(_ val: Double) -> String {
-        let sign = val >= 0 ? "+" : ""
-        return "Change: \(sign)\(String(format: "%.2f", val))"
-    }
-
-    private func signedPercent(_ val: Double) -> String {
-        let sign = val >= 0 ? "+" : ""
-        return "\(sign)\(String(format: "%.1f%%", val * 100))"
+    private func signedShortFloat(_ val: Double) -> String {
+        if abs(val) < 0.005 { return "0.00" }
+        return String(format: "%+.2f", val)
     }
 }

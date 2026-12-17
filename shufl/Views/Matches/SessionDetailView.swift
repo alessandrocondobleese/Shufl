@@ -40,12 +40,24 @@ struct SessionDetailView: View {
                             .padding(.vertical, 4)
                             .background(Color.accentColor.opacity(0.14), in: Capsule())
                         Text(session.date, format: .dateTime.month().day().year())
-                            .font(.caption)
+                            .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text(officialSplit.recordString)
+                        Text(irregularCount > 0 ? "Official \(officialSplit.recordString)" : officialSplit.recordString)
                             .font(.headline.monospacedDigit())
                             .foregroundStyle(officialSplit.winRate >= 0.5 ? .green : .red)
+                    }
+
+                    if !session.safeMatches.isEmpty {
+                        HStack(spacing: 5) {
+                            ForEach(session.safeMatches) { round in
+                                Text(round.outcome.shortLabel)
+                                    .font(.caption2.weight(.black))
+                                    .frame(width: 20, height: 20)
+                                    .foregroundStyle(.white)
+                                    .background(round.outcome.accentColor, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            }
+                        }
                     }
 
                     if !session.location.isEmpty {
@@ -110,8 +122,8 @@ struct SessionDetailView: View {
                                                 .foregroundStyle(.primary)
                                                 .lineLimit(1)
                                             if match.isRulesDispute {
-                                                Label("Rules Issue", systemImage: "exclamationmark.shield.fill")
-                                                    .font(.system(size: 10, weight: .bold))
+                                                Label("Irregular", systemImage: "exclamationmark.shield.fill")
+                                                    .font(.caption2.weight(.bold))
                                                     .lineLimit(1)
                                                     .fixedSize(horizontal: true, vertical: false)
                                                     .padding(.horizontal, 6)
@@ -120,15 +132,12 @@ struct SessionDetailView: View {
                                                     .background(Color.orange.opacity(0.16), in: Capsule())
                                             }
                                         }
-                                        HStack(spacing: 6) {
-                                            Text("\(match.resolvedDeckName) v\(match.deckVersionNumber)")
-                                            Text("· \(match.turnOrder.shortLabel)")
-                                            if match.didMulligan {
-                                                Text("· Mulligan")
-                                            }
-                                        }
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        let roundMeta = "\(match.resolvedDeckName) v\(match.deckVersionNumber) · \(match.turnOrder.shortLabel)"
+                                            + (match.didMulligan ? " · Mulligan" : "")
+                                        Text(roundMeta)
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(2)
                                         if match.isRulesDispute && !match.rulesDisputeReason.isEmpty {
                                             Text(match.rulesDisputeReason)
                                                 .font(.caption2.weight(.medium))

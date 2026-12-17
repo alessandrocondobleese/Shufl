@@ -136,6 +136,53 @@ nonisolated struct Card: Codable, Hashable, Sendable, Identifiable {
         }
     }
 
+    var isBlocker: Bool {
+        keywords.contains(where: { $0.name == .blocker })
+    }
+
+    /// True if this card is a Command with an `[Action]` timing window (legal during Opponent's Turn 1).
+    var isActionPlayable: Bool {
+        isCommand && triggers.contains(where: { $0.localizedCaseInsensitiveContains("Action") })
+    }
+
+    /// True if this Command provides board-independent utility on Turn 1–2 (draw, filter/search, token deploy, or resource ramp),
+    /// excluding situational buff/damage/heal Commands that require Units already on board.
+    var isDrawOrRampCommand: Bool {
+        guard isCommand else { return false }
+        let hasMain = triggers.contains(where: { $0.localizedCaseInsensitiveContains("Main") })
+        let hasAction = triggers.contains(where: { $0.localizedCaseInsensitiveContains("Action") })
+        guard hasMain || (!hasAction && !triggers.isEmpty) || triggers.isEmpty else { return false }
+
+        let combined = visibleEffects.map(\.description).joined(separator: " ").lowercased()
+        // Must have a proactive empty-board payoff (draw, look at top, deploy token, place resource/EX resource)
+        let hasProactivePayoff =
+            combined.contains("draw ")
+            || combined.contains("look at the top")
+            || combined.contains("deploy ")
+            || combined.contains("place 1 ex resource")
+            || combined.contains("place up to 1 ex resource")
+            || combined.contains("resource area")
+        guard hasProactivePayoff else { return false }
+
+        // Reject cards that require targeting an existing Unit on board before doing anything
+        let requiresTargetUnit =
+            combined.contains("choose 1 of your ")
+            || combined.contains("choose 1 enemy ")
+            || combined.contains("choose up to 1 enemy ")
+            || combined.contains("choose 1 active ")
+            || combined.contains("choose 1 rested ")
+            || combined.contains("choose 1 link unit")
+        return !requiresTargetUnit
+    }
+
+    /// Official empty-board proactive early play:
+    /// Units, Bases, and board-independent Main Commands (Draw / Filter / Token / Ramp).
+    /// Excludes pure Pilots (need a Unit to pair), Action-only Commands, and situational Unit-targeted Commands.
+    var isProactiveEarlyPlay: Bool {
+        if isUnit || isBase { return true }
+        return isDrawOrRampCommand
+    }
+
     /// Compact Gundam TCG stat summary tailored to the card's role.
     var compactStatLabel: String? {
         if isResourceLike {

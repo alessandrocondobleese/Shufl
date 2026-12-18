@@ -21,7 +21,7 @@ struct ImportDeckSheet: View {
         NavigationStack {
             Form {
                 Section("Deck Name") {
-                    TextField(parsed.suggestedName ?? "Imported Deck", text: $deckName)
+                    TextField(parsed.suggestedName ?? String(localized: "Imported Deck"), text: $deckName)
                 }
 
                 Section {
@@ -84,7 +84,9 @@ struct ImportDeckSheet: View {
                         if !parsed.unknownLines.isEmpty {
                             VStack(alignment: .leading, spacing: 4) {
                                 Label(
-                                    "\(parsed.unknownLines.count) unrecognized \(parsed.unknownLines.count == 1 ? "line" : "lines")",
+                                    parsed.unknownLines.count == 1
+                                        ? String(localized: "1 unrecognized line")
+                                        : String(localized: "\(parsed.unknownLines.count) unrecognized lines"),
                                     systemImage: "exclamationmark.triangle.fill"
                                 )
                                     .font(.caption.weight(.semibold))
@@ -128,7 +130,7 @@ struct ImportDeckSheet: View {
 
     private func performImport() {
         let trimmed = deckName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalName = trimmed.isEmpty ? (parsed.suggestedName ?? "Imported Deck") : trimmed
+        let finalName = trimmed.isEmpty ? (parsed.suggestedName ?? String(localized: "Imported Deck")) : trimmed
         let deck = Deck(name: finalName)
         modelContext.insert(deck)
 
@@ -141,7 +143,7 @@ struct ImportDeckSheet: View {
                 in: modelContext
             )
         }
-        _ = deck.saveSnapshot(label: "Initial Import", changeNote: "Imported from text list", in: modelContext)
+        _ = deck.saveSnapshot(label: String(localized: "Initial Import"), changeNote: String(localized: "Imported from text list"), in: modelContext)
         dismiss()
         onImported?(deck)
     }

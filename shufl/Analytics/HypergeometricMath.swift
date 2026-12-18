@@ -157,7 +157,7 @@ nonisolated enum HypergeometricMath {
                     minimum: minSuccesses
                 )
             }
-            let turnLabel = goingFirst ? "T\(level)·L\(level)" : (level == 1 ? "OppT1·L1" : "T\(level - 1)·L\(level)")
+            let turnLabel = goingFirst ? "T\(level)·L\(level)" : (level == 1 ? String(localized: "OppT1·L1") : "T\(level - 1)·L\(level)")
             return TurnProbability(
                 turn: level,
                 effectiveLevel: level,
@@ -227,7 +227,7 @@ nonisolated enum HypergeometricMath {
             let effectiveLevel = goingFirst ? turn : (turn + 1)
             let label: String
             if turn == 0 {
-                label = "Open 5"
+                label = String(localized: "Open 5")
             } else {
                 label = "T\(turn)·L\(effectiveLevel)"
             }

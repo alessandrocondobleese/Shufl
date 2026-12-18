@@ -25,7 +25,7 @@ nonisolated struct ColorCount: Hashable, Sendable, Identifiable {
 
     var id: String { color?.rawValue ?? "Colorless" }
 
-    var displayName: String { color?.rawValue ?? "Colorless" }
+    var displayName: String { color?.localizedName ?? String(localized: "Colorless") }
 }
 
 nonisolated struct TypeCount: Hashable, Sendable, Identifiable {

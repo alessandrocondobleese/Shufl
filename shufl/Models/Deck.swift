@@ -25,7 +25,7 @@ final class Deck {
     var mulliganSamples: [MulliganTrainingSample]? = []
 
     init(
-        name: String = "Untitled Deck",
+        name: String = String(localized: "Untitled Deck"),
         notes: String = "",
         coverCardCode: String? = nil,
         coverVariantID: String? = nil,

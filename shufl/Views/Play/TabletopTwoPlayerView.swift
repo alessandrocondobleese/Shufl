@@ -15,7 +15,7 @@ struct TabletopTwoPlayerView: View {
         VStack(spacing: 0) {
             // Top Half — Rotated 180° for Opponent sitting across the table (no system Menu popovers inside!)
             playerHalf(
-                title: liveMatch.opponentArchetype.isEmpty ? "Opponent" : liveMatch.opponentArchetype,
+                title: liveMatch.opponentArchetype.isEmpty ? String(localized: "Opponent") : liveMatch.opponentArchetype,
                 board: liveMatch.opponentBoard,
                 isYou: false,
                 isActiveTurn: !liveMatch.isYourTurn,
@@ -30,7 +30,7 @@ struct TabletopTwoPlayerView: View {
 
             // Bottom Half — Upright for You
             playerHalf(
-                title: liveMatch.selectedDeckName.isEmpty ? "You" : liveMatch.selectedDeckName,
+                title: liveMatch.selectedDeckName.isEmpty ? String(localized: "You") : liveMatch.selectedDeckName,
                 board: liveMatch.yourBoard,
                 isYou: true,
                 isActiveTurn: liveMatch.isYourTurn,
@@ -238,7 +238,7 @@ struct TabletopTwoPlayerView: View {
                             }
                         } label: {
                             HStack(spacing: 4) {
-                                Text(board.baseName ?? "No Base")
+                                Text(board.baseName ?? String(localized: "No Base"))
                                     .font(.caption.weight(.semibold))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.8)

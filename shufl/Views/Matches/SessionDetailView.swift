@@ -43,7 +43,7 @@ struct SessionDetailView: View {
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text(irregularCount > 0 ? "Official \(officialSplit.recordString)" : officialSplit.recordString)
+                        Text(irregularCount > 0 ? String(localized: "Official \(officialSplit.recordString)") : officialSplit.recordString)
                             .font(.headline.monospacedDigit())
                             .foregroundStyle(officialSplit.winRate >= 0.5 ? .green : .red)
                     }

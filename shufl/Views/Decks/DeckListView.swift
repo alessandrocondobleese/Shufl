@@ -154,14 +154,14 @@ struct DeckListView: View {
 
     private func createDeck(named rawName: String) {
         let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let deck = Deck(name: trimmed.isEmpty ? "My Gundam Deck" : trimmed)
+        let deck = Deck(name: trimmed.isEmpty ? String(localized: "My Gundam Deck") : trimmed)
         modelContext.insert(deck)
         autoOpenDeck = deck
     }
 
     private func duplicateDeck(_ source: Deck) {
         let copy = Deck(
-            name: "\(source.name) Copy",
+            name: String(localized: "\(source.name) Copy"),
             notes: source.notes,
             coverCardCode: source.coverCardCode,
             coverVariantID: source.coverVariantID
@@ -390,7 +390,7 @@ private struct StarterDeckQuickStartSheet: View {
         }
         deck.coverCardCode = option.headlineCard.code
         deck.coverVariantID = option.headlineCard.defaultVariant.id
-        _ = deck.saveSnapshot(label: "Starter Template", changeNote: "Created from \(option.setCode)", in: modelContext)
+        _ = deck.saveSnapshot(label: String(localized: "Starter Template"), changeNote: String(localized: "Created from \(option.setCode)"), in: modelContext)
         dismiss()
         onCreated(deck)
     }

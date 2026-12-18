@@ -13,12 +13,26 @@ struct AnalyticsCompareTab: View {
         case versions = "Versions"
         case decks = "Other Deck"
         var id: String { rawValue }
+
+        var localizedName: String {
+            switch self {
+            case .versions: String(localized: "Versions")
+            case .decks: String(localized: "Other Deck")
+            }
+        }
     }
 
     enum CurveKind: String, CaseIterable, Identifiable {
         case level = "Level"
         case cost = "Cost"
         var id: String { rawValue }
+
+        var localizedName: String {
+            switch self {
+            case .level: String(localized: "Level")
+            case .cost: String(localized: "Cost")
+            }
+        }
     }
 
     @State private var mode: CompareMode = .versions
@@ -56,7 +70,7 @@ struct AnalyticsCompareTab: View {
                 snap.displayTitle,
                 entriesA,
                 matchesA.isEmpty ? nil : MatchAnalytics.split(matchesA),
-                "Current Draft (v\(deck.currentVersionNumber))",
+                String(localized: "Current Draft (v\(deck.currentVersionNumber))"),
                 entriesB,
                 matchesB.isEmpty ? nil : MatchAnalytics.split(matchesB)
             )
@@ -112,7 +126,7 @@ struct AnalyticsCompareTab: View {
                 } actions: {
                     if mode == .versions {
                         Button("Save Snapshot v1 Now") {
-                            let saved = deck.saveSnapshot(label: "Initial Snapshot", changeNote: "", in: modelContext)
+                            let saved = deck.saveSnapshot(label: String(localized: "Initial Snapshot"), changeNote: "", in: modelContext)
                             baseSnapshotVersion = saved.versionNumber
                         }
                         .buttonStyle(.borderedProminent)
@@ -148,7 +162,7 @@ struct AnalyticsCompareTab: View {
         VStack(alignment: .leading, spacing: 12) {
             Picker("Compare Mode", selection: $mode) {
                 ForEach(CompareMode.allCases) { item in
-                    Text(item.rawValue).tag(item)
+                    Text(item.localizedName).tag(item)
                 }
             }
             .pickerStyle(.segmented)
@@ -206,7 +220,7 @@ struct AnalyticsCompareTab: View {
                                 }
                             }
                         } label: {
-                            CompactMenuButtonLabel(title: selectedDeck?.name ?? "Choose deck")
+                            CompactMenuButtonLabel(title: selectedDeck?.name ?? String(localized: "Choose deck"))
                         }
                     }
                 }
@@ -221,15 +235,15 @@ struct AnalyticsCompareTab: View {
         let blockB = comp.reportB.keywordCounts.first(where: { $0.keyword == .blocker })?.count ?? 0
 
         let rows: [(label: String, a: String, b: String, delta: String, tint: Color)] = [
-            ("Avg Level", String(format: "%.2f", comp.reportA.averageLevel), String(format: "%.2f", comp.reportB.averageLevel), signedShortFloat(comp.avgLevelDelta), .secondary),
-            ("Avg Cost", String(format: "%.2f", comp.reportA.averageCost), String(format: "%.2f", comp.reportB.averageCost), signedShortFloat(comp.avgCostDelta), .secondary),
+            (String(localized: "Avg Level"), String(format: "%.2f", comp.reportA.averageLevel), String(format: "%.2f", comp.reportB.averageLevel), signedShortFloat(comp.avgLevelDelta), .secondary),
+            (String(localized: "Avg Cost"), String(format: "%.2f", comp.reportA.averageCost), String(format: "%.2f", comp.reportB.averageCost), signedShortFloat(comp.avgCostDelta), .secondary),
             ("Units", "\(comp.reportA.unitCount)", "\(comp.reportB.unitCount)", signedInt(comp.reportB.unitCount - comp.reportA.unitCount), .secondary),
             ("Pilots", "\(comp.reportA.totalPilotSlotCount)", "\(comp.reportB.totalPilotSlotCount)", signedInt(comp.reportB.totalPilotSlotCount - comp.reportA.totalPilotSlotCount), .secondary),
             ("Commands", "\(comp.reportA.totalCommandSlotCount)", "\(comp.reportB.totalCommandSlotCount)", signedInt(comp.reportB.totalCommandSlotCount - comp.reportA.totalCommandSlotCount), .secondary),
             ("Bases", "\(comp.reportA.baseCount)", "\(comp.reportB.baseCount)", signedInt(comp.reportB.baseCount - comp.reportA.baseCount), .secondary),
             ("Blockers", "\(blockA)", "\(blockB)", signedInt(blockB - blockA), .secondary),
-            ("Burst Cards", "\(comp.reportA.burstOdds.burstCount)", "\(comp.reportB.burstOdds.burstCount)", signedInt(comp.burstCountDelta), .secondary),
-            ("Link Pairs", "\(comp.reportA.linkSynergy.totalLinkPairCount)", "\(comp.reportB.linkSynergy.totalLinkPairCount)", signedInt(comp.linkPairsDelta), .secondary),
+            (String(localized: "Burst Cards"), "\(comp.reportA.burstOdds.burstCount)", "\(comp.reportB.burstOdds.burstCount)", signedInt(comp.burstCountDelta), .secondary),
+            (String(localized: "Link Pairs"), "\(comp.reportA.linkSynergy.totalLinkPairCount)", "\(comp.reportB.linkSynergy.totalLinkPairCount)", signedInt(comp.linkPairsDelta), .secondary),
         ]
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -278,7 +292,9 @@ struct AnalyticsCompareTab: View {
                 StatMetricTile(
                     title: "Match Win Rate",
                     value: "\(splitA.winRate.percentFormatted) → \(splitB.winRate.percentFormatted)",
-                    subtitle: "\(splitA.recordString) vs \(splitB.recordString)\(lowSample ? " (Small sample)" : " (\(wrDelta.ppDeltaFormatted))")",
+                    subtitle: lowSample
+                        ? String(localized: "\(splitA.recordString) vs \(splitB.recordString) (Small sample)")
+                        : "\(splitA.recordString) vs \(splitB.recordString) (\(wrDelta.ppDeltaFormatted))",
                     tint: lowSample ? .secondary : (wrDelta >= 0 ? .green : .red),
                     surface: .nested
                 )
@@ -405,12 +421,12 @@ struct AnalyticsCompareTab: View {
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("\(curveKind.rawValue) Curve Comparison")
+                Text(curveKind == .level ? "Level Curve Comparison" : "Cost Curve Comparison")
                     .font(.headline)
                 Spacer()
                 Picker("Curve", selection: $curveKind) {
                     ForEach(CurveKind.allCases) { kind in
-                        Text(kind.rawValue).tag(kind)
+                        Text(kind.localizedName).tag(kind)
                     }
                 }
                 .pickerStyle(.segmented)

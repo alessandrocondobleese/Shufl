@@ -40,9 +40,13 @@ nonisolated struct DeckValidationReport: Hashable, Sendable {
 
     var statusSummary: String {
         if isTournamentLegal {
-            return warningCount == 0 ? "Legal" : "Legal (\(warningCount) note\(warningCount == 1 ? "" : "s"))"
+            return warningCount == 0
+                ? String(localized: "Legal")
+                : String(localized: "Legal (\(warningCount) notes)")
         }
-        return "\(errorCount) issue\(errorCount == 1 ? "" : "s")"
+        return errorCount == 1
+            ? String(localized: "1 issue")
+            : String(localized: "\(errorCount) issues")
     }
 }
 
@@ -64,8 +68,10 @@ nonisolated enum DeckValidator {
                 ValidationIssue(
                     id: "main-under",
                     severity: .error,
-                    title: "Main Deck incomplete (\(mainCount)/50)",
-                    detail: "Add \(needed) more card\(needed == 1 ? "" : "s") to reach 50."
+                    title: String(localized: "Main Deck incomplete (\(mainCount)/50)"),
+                    detail: needed == 1
+                        ? String(localized: "Add 1 more card to reach 50.")
+                        : String(localized: "Add \(needed) more cards to reach 50.")
                 )
             )
         } else if mainCount > DeckValidationReport.officialMainDeckSize {
@@ -74,8 +80,10 @@ nonisolated enum DeckValidator {
                 ValidationIssue(
                     id: "main-over",
                     severity: .error,
-                    title: "Main Deck over limit (\(mainCount)/50)",
-                    detail: "Remove \(extra) card\(extra == 1 ? "" : "s") to return to 50."
+                    title: String(localized: "Main Deck over limit (\(mainCount)/50)"),
+                    detail: extra == 1
+                        ? String(localized: "Remove 1 card to return to 50.")
+                        : String(localized: "Remove \(extra) cards to return to 50.")
                 )
             )
         }
@@ -95,8 +103,8 @@ nonisolated enum DeckValidator {
                 ValidationIssue(
                     id: "copies-\(code)",
                     severity: .error,
-                    title: "Too many copies of \(name) (\(qty)/4)",
-                    detail: "\(code) exceeds the 4-copy limit across variants."
+                    title: String(localized: "Too many copies of \(name) (\(qty)/4)"),
+                    detail: String(localized: "\(code) exceeds the 4-copy limit across variants.")
                 )
             )
         }
@@ -105,13 +113,13 @@ nonisolated enum DeckValidator {
         let colorSet = Set(mainEntries.compactMap { $0.card.color })
         let distinctColors = GundamColor.allCases.filter { colorSet.contains($0) }
         if distinctColors.count > DeckValidationReport.maxColors {
-            let colorNames = distinctColors.map(\.rawValue).joined(separator: ", ")
+            let colorNames = distinctColors.map(\.localizedName).joined(separator: ", ")
             issues.append(
                 ValidationIssue(
                     id: "colors-over",
                     severity: .error,
-                    title: "Too many colors (\(distinctColors.count)/2)",
-                    detail: "Main Deck contains \(colorNames). Maximum allowed is 2 colors."
+                    title: String(localized: "Too many colors (\(distinctColors.count)/2)"),
+                    detail: String(localized: "Main Deck contains \(colorNames). Maximum allowed is 2 colors.")
                 )
             )
         }
@@ -122,8 +130,8 @@ nonisolated enum DeckValidator {
                 ValidationIssue(
                     id: "resource-count",
                     severity: .error,
-                    title: "Resource Deck has \(resourceCount)/10 cards",
-                    detail: "Official Gundam TCG Resource Decks must contain exactly 10 cards (or leave empty to use generic Resources)."
+                    title: String(localized: "Resource Deck has \(resourceCount)/10 cards"),
+                    detail: String(localized: "Official Gundam TCG Resource Decks must contain exactly 10 cards (or leave empty to use generic Resources).")
                 )
             )
         }
@@ -137,8 +145,8 @@ nonisolated enum DeckValidator {
                     ValidationIssue(
                         id: "section-\(entry.card.code)",
                         severity: .error,
-                        title: "\(entry.card.name) is in \(entry.section.displayName)",
-                        detail: "\(entry.card.code) belongs in \(entry.card.section.displayName)."
+                        title: String(localized: "\(entry.card.name) is in \(entry.section.displayName)"),
+                        detail: String(localized: "\(entry.card.code) belongs in \(entry.card.section.displayName).")
                     )
                 )
             }

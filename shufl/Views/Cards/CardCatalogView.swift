@@ -57,7 +57,7 @@ struct CardCatalogView: View {
                 Menu {
                     Picker("Sort By", selection: $filter.sortOrder) {
                         ForEach(CardSortOrder.allCases) { order in
-                            Text(order.rawValue).tag(order)
+                            Text(order.localizedName).tag(order)
                         }
                     }
                 } label: {
@@ -166,7 +166,7 @@ struct CardCatalogView: View {
                                 .fill(color.swiftUIColor)
                                 .overlay(Circle().strokeBorder(.primary.opacity(0.25), lineWidth: 0.75))
                                 .frame(width: 10, height: 10)
-                            Text(color.rawValue)
+                            Text(color.localizedName)
                                 .font(.caption.weight(.medium))
                         }
                         .padding(.horizontal, 10)

@@ -12,6 +12,13 @@ struct AnalyticsOverviewTab: View {
         case level = "Level"
         case cost = "Cost"
         var id: String { rawValue }
+
+        var localizedName: String {
+            switch self {
+            case .level: String(localized: "Level")
+            case .cost: String(localized: "Cost")
+            }
+        }
     }
 
     @State private var curveMode: CurveDisplayMode = .level
@@ -41,32 +48,32 @@ struct AnalyticsOverviewTab: View {
             StatMetricTile(
                 title: "Main Deck",
                 value: "\(report.mainDeckCount)/50",
-                subtitle: "\(report.uniqueCardCount) unique cards",
+                subtitle: String(localized: "\(report.uniqueCardCount) unique cards"),
                 tint: report.mainDeckCount == 50 ? .green : .orange
             )
             StatMetricTile(
                 title: "Avg Level",
                 value: String(format: "%.2f", report.averageLevel),
-                subtitle: "Avg Cost \(String(format: "%.2f", report.averageCost))"
+                subtitle: String(localized: "Avg Cost \(String(format: "%.2f", report.averageCost))")
             )
             StatMetricTile(
                 title: "Early Units",
                 value: "\(earlyLv2Units) Lv.≤2",
-                subtitle: "\(earlyLv3Units) total Units at Lv.≤3",
+                subtitle: String(localized: "\(earlyLv3Units) total Units at Lv.≤3"),
                 tint: earlyLv2Units >= 10 ? .blue : .orange
             )
             StatMetricTile(
                 title: "Burst Cards",
                 value: "\(report.burstOdds.burstCount)",
-                subtitle: "~\(String(format: "%.1f", report.burstOdds.expectedInSixShields)) expected in 6 Shields",
+                subtitle: String(localized: "~\(String(format: "%.1f", report.burstOdds.expectedInSixShields)) expected in 6 Shields"),
                 tint: .pink
             )
             StatMetricTile(
                 title: "Links",
-                value: "\(report.linkSynergy.totalLinkPairCount) pairs",
+                value: String(localized: "\(report.linkSynergy.totalLinkPairCount) pairs"),
                 subtitle: report.linkSynergy.totalLinkedUnitCopies > 0
-                    ? "\(report.linkSynergy.coveredLinkedUnitCopies)/\(report.linkSynergy.totalLinkedUnitCopies) Link Units paired"
-                    : "No Link units",
+                    ? String(localized: "\(report.linkSynergy.coveredLinkedUnitCopies)/\(report.linkSynergy.totalLinkedUnitCopies) Link Units paired")
+                    : String(localized: "No Link units"),
                 tint: report.linkSynergy.orphanUnits.isEmpty ? .green : .orange
             )
             StatMetricTile(
@@ -74,7 +81,7 @@ struct AnalyticsOverviewTab: View {
                 value: report.unitCombatStats.unitCount > 0
                     ? String(format: "%.1f / %.1f", report.unitCombatStats.averageAP, report.unitCombatStats.averageHP)
                     : "—",
-                subtitle: "\(report.unitCombatStats.unitCount) Units in Main"
+                subtitle: String(localized: "\(report.unitCombatStats.unitCount) Units in Main")
             )
         }
     }
@@ -182,7 +189,7 @@ struct AnalyticsOverviewTab: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private func turnOrderChip(_ label: String, color: Color) -> some View {
+    private func turnOrderChip(_ label: LocalizedStringKey, color: Color) -> some View {
         Text(label)
             .font(.caption2.weight(.bold))
             .frame(width: 36, height: 22)
@@ -190,7 +197,7 @@ struct AnalyticsOverviewTab: View {
             .background(color, in: Capsule())
     }
 
-    private func briefingList(title: String, items: [String], icon: String, tint: Color) -> some View {
+    private func briefingList(title: LocalizedStringKey, items: [String], icon: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .font(.caption.weight(.semibold))
@@ -241,10 +248,10 @@ struct AnalyticsOverviewTab: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(curveMode.rawValue) Curve")
+                    Text(curveMode == .level ? "Level Curve" : "Cost Curve")
                         .font(.headline)
                     if let sel = selectedBucket {
-                        Text("\(curveMode.rawValue) \(sel.value): \(sel.totalCount) cards (\(sel.units)U · \(sel.pilots)P · \(sel.commands)C · \(sel.bases)B)")
+                        Text("\(curveMode.localizedName) \(sel.value): \(sel.totalCount) cards (\(sel.units)U · \(sel.pilots)P · \(sel.commands)C · \(sel.bases)B)")
                             .font(.caption2.weight(.semibold).monospacedDigit())
                             .foregroundStyle(Color.accentColor)
                     } else {
@@ -256,7 +263,7 @@ struct AnalyticsOverviewTab: View {
                 Spacer()
                 Picker("Curve", selection: $curveMode) {
                     ForEach(CurveDisplayMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
+                        Text(mode.localizedName).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -421,10 +428,10 @@ struct AnalyticsOverviewTab: View {
 
                     WrappingChipLayout(spacing: 6, lineSpacing: 6) {
                         if report.mainOnlyCommandCount > 0 {
-                            CardBadgePill(label: "Main Cmd: \(report.mainOnlyCommandCount)", tint: .purple)
+                            CardBadgePill(label: String(localized: "Main Cmd: \(report.mainOnlyCommandCount)"), tint: .purple)
                         }
                         if report.actionOnlyCommandCount > 0 {
-                            CardBadgePill(label: "Action Cmd: \(report.actionOnlyCommandCount)", tint: .indigo)
+                            CardBadgePill(label: String(localized: "Action Cmd: \(report.actionOnlyCommandCount)"), tint: .indigo)
                         }
                         if report.dualTimingCommandCount > 0 {
                             CardBadgePill(label: "Main/Action: \(report.dualTimingCommandCount)", tint: .blue)

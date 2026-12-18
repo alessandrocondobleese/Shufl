@@ -13,6 +13,14 @@ struct SoloCopilotView: View {
         case pinned = "Watched"
 
         var id: String { rawValue }
+
+        var localizedName: String {
+            switch self {
+            case .remaining: String(localized: "In Deck")
+            case .all: String(localized: "All")
+            case .pinned: String(localized: "Watched")
+            }
+        }
     }
 
     @State private var trackerFilter: TrackerFilter = .remaining
@@ -323,7 +331,7 @@ struct SoloCopilotView: View {
                             }
                         } label: {
                             HStack(spacing: 3) {
-                                Text(opp.baseName ?? "No Base")
+                                Text(opp.baseName ?? String(localized: "No Base"))
                                     .font(.caption2.weight(.medium))
                                     .lineLimit(1)
                                 Image(systemName: "chevron.up.chevron.down")
@@ -405,11 +413,11 @@ struct SoloCopilotView: View {
     }
 
     private func compactCounterBox(
-        title: String,
+        title: LocalizedStringKey,
         value: String,
         tint: Color,
-        minusLabel: String,
-        plusLabel: String,
+        minusLabel: LocalizedStringKey,
+        plusLabel: LocalizedStringKey,
         onMinus: @escaping () -> Void,
         onPlus: @escaping () -> Void
     ) -> some View {
@@ -461,7 +469,7 @@ struct SoloCopilotView: View {
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(liveMatch.selectedDeckName.isEmpty ? "Your Board" : liveMatch.selectedDeckName)
+                    Text(liveMatch.selectedDeckName.isEmpty ? String(localized: "Your Board") : liveMatch.selectedDeckName)
                         .font(.headline)
                         .lineLimit(1)
                     Text(liveMatch.goingFirst ? "Going 1st" : "Going 2nd (EX)")
@@ -551,7 +559,7 @@ struct SoloCopilotView: View {
                             }
                         } label: {
                             CompactMenuButtonLabel(
-                                title: board.baseName ?? "No Base",
+                                title: board.baseName ?? String(localized: "No Base"),
                                 tint: board.hasActiveBase ? .teal : .secondary
                             )
                         }
@@ -800,7 +808,7 @@ struct SoloCopilotView: View {
 
                 Picker("Filter", selection: $trackerFilter) {
                     ForEach(TrackerFilter.allCases) { f in
-                        Text(f.rawValue).tag(f)
+                        Text(f.localizedName).tag(f)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -853,7 +861,7 @@ struct SoloCopilotView: View {
 
     private func pinnedOutChip(item: TrackedCardState) -> some View {
         let odds = liveMatch.nextDrawProbability(for: item)
-        let oddsText = "\(item.remainingCopies)/\(item.totalCopies) left · \(odds.precisePercentFormatted)"
+        let oddsText = String(localized: "\(item.remainingCopies)/\(item.totalCopies) left · \(odds.precisePercentFormatted)")
         return Button {
             markCardSeenWithToast(item)
         } label: {
@@ -1028,7 +1036,7 @@ struct SoloCopilotView: View {
         toastTask?.cancel()
         lastMarkedCardCode = item.card.code
         withAnimation(.snappy(duration: 0.2)) {
-            lastMarkedToast = "Seen: \(item.card.name)"
+            lastMarkedToast = String(localized: "Seen: \(item.card.name)")
         }
         toastTask = Task {
             try? await Task.sleep(for: .seconds(2.2))

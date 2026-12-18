@@ -39,6 +39,6 @@ final class MatchSession {
 
     var displayName: String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "\(context.displayName) Session" : trimmed
+        return trimmed.isEmpty ? String(localized: "\(context.displayName) Session") : trimmed
     }
 }

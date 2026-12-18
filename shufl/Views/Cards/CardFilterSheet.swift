@@ -29,7 +29,7 @@ struct CardFilterSheet: View {
                     Section("Deck Section") {
                         chipRowContainer {
                             filterChip(
-                                title: "All Cards",
+                                title: String(localized: "All Cards"),
                                 isSelected: filter.sectionScope == nil,
                                 tint: .accentColor
                             ) {
@@ -52,7 +52,7 @@ struct CardFilterSheet: View {
                     chipRowContainer {
                         ForEach(GundamColor.allCases) { color in
                             filterChip(
-                                title: color.rawValue,
+                                title: color.localizedName,
                                 isSelected: filter.colors.contains(color),
                                 tint: color.swiftUIColor
                             ) {
@@ -60,7 +60,7 @@ struct CardFilterSheet: View {
                             }
                         }
                         filterChip(
-                            title: "Colorless",
+                            title: String(localized: "Colorless"),
                             isSelected: filter.includeColorless,
                             tint: .gray
                         ) {
@@ -137,7 +137,7 @@ struct CardFilterSheet: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         chipRowContainer {
-                            filterChip(title: "Any", isSelected: filter.minAP == nil, tint: .orange) {
+                            filterChip(title: String(localized: "Any"), isSelected: filter.minAP == nil, tint: .orange) {
                                 filter.minAP = nil
                             }
                             ForEach([2, 3, 4, 5, 6], id: \.self) { val in
@@ -152,7 +152,7 @@ struct CardFilterSheet: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         chipRowContainer {
-                            filterChip(title: "Any", isSelected: filter.minHP == nil, tint: .green) {
+                            filterChip(title: String(localized: "Any"), isSelected: filter.minHP == nil, tint: .green) {
                                 filter.minHP = nil
                             }
                             ForEach([3, 4, 5, 6, 7], id: \.self) { val in

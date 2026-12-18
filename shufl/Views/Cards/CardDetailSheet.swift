@@ -79,10 +79,10 @@ struct CardDetailSheet: View {
                     if deckContext == nil {
                         if decks.isEmpty {
                             Button {
-                                let newDeck = Deck(name: "\(card.name) Deck")
+                                let newDeck = Deck(name: String(localized: "\(card.name) Deck"))
                                 modelContext.insert(newDeck)
                                 newDeck.addCard(card, variant: activeVariant, quantity: 1, in: modelContext)
-                                addedToast = "Created \(newDeck.name)"
+                                addedToast = String(localized: "Created \(newDeck.name)")
                             } label: {
                                 Label("New Deck", systemImage: "plus.square.on.square")
                             }
@@ -91,7 +91,7 @@ struct CardDetailSheet: View {
                                 ForEach(decks) { deck in
                                     Button {
                                         deck.addCard(card, variant: activeVariant, quantity: 1, in: modelContext)
-                                        addedToast = "Added \(card.name) to \(deck.name)"
+                                        addedToast = String(localized: "Added \(card.name) to \(deck.name)")
                                     } label: {
                                         let qty = deck.totalQuantity(for: card.code)
                                         Label(qty > 0 ? "\(deck.name) (\(qty))" : deck.name, systemImage: "plus.circle")
@@ -147,12 +147,12 @@ struct CardDetailSheet: View {
                 image = await imageLoader.loadImage(imageName: activeVariant.imageName, size: .full)
             }
             guard let image else {
-                addedToast = "Could not load card image"
+                addedToast = String(localized: "Could not load card image")
                 return
             }
             UIPasteboard.general.image = image
             copyHapticCount += 1
-            addedToast = "Card image copied"
+            addedToast = String(localized: "Card image copied")
         }
     }
 
@@ -170,7 +170,7 @@ struct CardDetailSheet: View {
                     Button {
                         UIPasteboard.general.string = "\(card.code) \(card.name)"
                         copyHapticCount += 1
-                        addedToast = "Card code & name copied"
+                        addedToast = String(localized: "Card code & name copied")
                     } label: {
                         Label("Copy Code & Name", systemImage: "text.badge.checkmark")
                     }
@@ -317,7 +317,7 @@ struct CardDetailSheet: View {
             if hasOtherVariantCopies {
                 Button {
                     switchAllCopies(in: deck, section: section, to: activeVariant)
-                    addedToast = "Switched \(totalInSection)× to \(activeVariant.displayRarity)"
+                    addedToast = String(localized: "Switched \(totalInSection)× to \(activeVariant.displayRarity)")
                 } label: {
                     Label("Use \(activeVariant.displayRarity) for All \(totalInSection)×", systemImage: "photo.on.rectangle.angled")
                         .font(.caption.weight(.semibold))
@@ -332,7 +332,7 @@ struct CardDetailSheet: View {
                 deck.coverCardCode = card.code
                 deck.coverVariantID = activeVariant.id
                 deck.updatedAt = Date()
-                addedToast = "Deck cover updated"
+                addedToast = String(localized: "Deck cover updated")
             } label: {
                 Label(
                     isCurrentCover ? "Current Deck Cover" : "Set as Deck Cover",
@@ -405,7 +405,7 @@ struct CardDetailSheet: View {
             WrappingChipLayout(spacing: 8, lineSpacing: 8) {
                 if let color = card.color {
                     metadataPill(
-                        label: color.rawValue,
+                        label: color.localizedName,
                         tint: color.swiftUIColor,
                         dotColor: color.swiftUIColor
                     )
@@ -586,7 +586,7 @@ struct CardDetailSheet: View {
                                 )
                             }
                             if effect.cost > 0 {
-                                CardBadgePill(label: "Cost \(effect.cost)", tint: .blue)
+                                CardBadgePill(label: String(localized: "Cost \(effect.cost)"), tint: .blue)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -679,22 +679,22 @@ private struct KeywordGlossaryPill: View {
     private var explanation: String {
         switch keyword.name {
         case .blocker:
-            return "You may rest this Unit during your opponent's attack to redirect the attack to this Unit."
+            return String(localized: "You may rest this Unit during your opponent's attack to redirect the attack to this Unit.")
         case .highManeuver:
-            return "Cannot be blocked by opponent's Units with <Blocker>."
+            return String(localized: "Cannot be blocked by opponent's Units with <Blocker>.")
         case .breach:
             let dmg = keyword.value ?? 1
-            return "When this Unit destroys an enemy Unit in battle, deal \(dmg) damage to the top card of the opponent's Shield area."
+            return String(localized: "When this Unit destroys an enemy Unit in battle, deal \(dmg) damage to the top card of the opponent's Shield area.")
         case .firstStrike:
-            return "Deals battle damage first when attacking; if the defending Unit is destroyed, this Unit takes no battle damage."
+            return String(localized: "Deals battle damage first when attacking; if the defending Unit is destroyed, this Unit takes no battle damage.")
         case .repair:
             let heal = keyword.value ?? 1
-            return "At the end of your turn, this Unit recovers \(heal) HP."
+            return String(localized: "At the end of your turn, this Unit recovers \(heal) HP.")
         case .suppression:
-            return "Damages 2 Shields simultaneously when attacking the opponent directly."
+            return String(localized: "Damages 2 Shields simultaneously when attacking the opponent directly.")
         case .support:
             let bonus = keyword.value ?? 1
-            return "Rest this Unit during your Main Phase to give another friendly Unit +\(bonus) AP this turn."
+            return String(localized: "Rest this Unit during your Main Phase to give another friendly Unit +\(bonus) AP this turn.")
         }
     }
 

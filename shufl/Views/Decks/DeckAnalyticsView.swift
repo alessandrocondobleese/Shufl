@@ -15,6 +15,16 @@ struct DeckAnalyticsView: View {
 
         var id: String { rawValue }
 
+        var localizedName: String {
+            switch self {
+            case .overview: String(localized: "Overview")
+            case .tempo: String(localized: "Tempo")
+            case .synergies: String(localized: "Synergies")
+            case .odds: String(localized: "Odds")
+            case .compare: String(localized: "Compare")
+            }
+        }
+
         var systemImage: String {
             switch self {
             case .overview: "square.grid.2x2.fill"
@@ -158,7 +168,7 @@ struct DeckAnalyticsView: View {
                     Button {
                         activeSection = section
                     } label: {
-                        Label(section.rawValue, systemImage: section.systemImage)
+                        Label(section.localizedName, systemImage: section.systemImage)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
                             .padding(.horizontal, 12)

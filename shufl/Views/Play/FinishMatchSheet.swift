@@ -12,7 +12,7 @@ struct FinishMatchSheet: View {
     @Query(sort: \MatchRecord.playedAt, order: .reverse) private var existingMatches: [MatchRecord]
 
     @State private var selectedDeckID: UUID? = nil
-    @State private var quickDeckLabel: String = "Quick Match"
+    @State private var quickDeckLabel: String = String(localized: "Quick Match")
     @State private var outcome: MatchOutcome = .win
     @State private var turnOrder: TurnOrder = .first
     @State private var didMulligan: Bool = false
@@ -126,7 +126,7 @@ struct FinishMatchSheet: View {
                                 )
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("\(color.rawValue) opponent color")
+                            .accessibilityLabel("\(color.localizedName) opponent color")
                             .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
@@ -258,7 +258,7 @@ struct FinishMatchSheet: View {
                 Button("Create") {
                     let trimmed = newSessionTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                     let session = MatchSession(
-                        name: trimmed.isEmpty ? "Locals Session" : trimmed,
+                        name: trimmed.isEmpty ? String(localized: "Locals Session") : trimmed,
                         context: context
                     )
                     modelContext.insert(session)
@@ -341,7 +341,7 @@ struct FinishMatchSheet: View {
         } else {
             let fallbackName = quickDeckLabel.trimmingCharacters(in: .whitespacesAndNewlines)
             let record = MatchRecord(
-                deckNameSnapshot: fallbackName.isEmpty ? "Quick Match" : fallbackName,
+                deckNameSnapshot: fallbackName.isEmpty ? String(localized: "Quick Match") : fallbackName,
                 deckVersionNumber: 1,
                 outcome: outcome,
                 turnOrder: turnOrder,

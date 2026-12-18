@@ -7,9 +7,9 @@ nonisolated enum MulliganTrainingSource: String, CaseIterable, Codable, Hashable
 
     var label: String {
         switch self {
-        case .quizMatch: return "Quiz Call"
-        case .mulliganPaidOff: return "Mulligan Call"
-        case .playerStyle: return "Taught Style"
+        case .quizMatch: return String(localized: "Quiz Call")
+        case .mulliganPaidOff: return String(localized: "Mulligan Call")
+        case .playerStyle: return String(localized: "Taught Style")
         }
     }
 }
@@ -48,6 +48,13 @@ nonisolated struct PersonalTrainingSampleSnapshot: Hashable, Sendable {
 nonisolated enum PersonalModelScope: String, Hashable, Sendable {
     case thisDeck = "Deck"
     case globalFallback = "Global"
+
+    var localizedLabel: String {
+        switch self {
+        case .thisDeck: String(localized: "Deck")
+        case .globalFallback: String(localized: "Global")
+        }
+    }
 }
 
 nonisolated struct PersonalModelInsight: Hashable, Sendable, Identifiable {
@@ -87,7 +94,9 @@ nonisolated struct PersonalModelPrediction: Hashable, Sendable {
 
     /// Explicit human-readable label (e.g. `"82% Keep"` or `"82% Mulligan"`).
     var confidenceLabel: String {
-        verdict == .mulligan ? "\(mulliganPercentInt)% Mulligan" : "\(keepPercentInt)% Keep"
+        verdict == .mulligan
+            ? String(localized: "\(mulliganPercentInt)% Mulligan")
+            : String(localized: "\(keepPercentInt)% Keep")
     }
 
     func agrees(with advisorVerdict: MulliganVerdict) -> Bool {
@@ -248,85 +257,87 @@ nonisolated enum HandFeatureVector {
         let shortMulliganDriver: String
     }
 
-    static let descriptors: [FeatureDescriptor] = [
-        FeatureDescriptor(
-            id: "going_first",
-            positiveKeepLabel: "More likely to keep when Going 1st",
-            negativeKeepLabel: "More likely to keep when Going 2nd (EX)",
-            shortKeepDriver: "Going 1st fit",
-            shortMulliganDriver: "Prefers Going 2nd"
-        ),
-        FeatureDescriptor(
-            id: "earliest_unit",
-            positiveKeepLabel: "Prioritizes an early Turn 1–2 Unit",
-            negativeKeepLabel: "Doesn't require an early Unit to keep",
-            shortKeepDriver: "Early Unit",
-            shortMulliganDriver: "No early Unit"
-        ),
-        FeatureDescriptor(
-            id: "early_curve",
-            positiveKeepLabel: "Values dense Turn 1–3 playable curves",
-            negativeKeepLabel: "Comfortable with lighter Turn 1–3 curves",
-            shortKeepDriver: "Smooth T1–3 curve",
-            shortMulliganDriver: "Thin early curve"
-        ),
-        FeatureDescriptor(
-            id: "link_readiness",
-            positiveKeepLabel: "Prioritizes Link Pairs ready on curve",
-            negativeKeepLabel: "Doesn't over-commit to Link Pairs",
-            shortKeepDriver: "Link Pair ready",
-            shortMulliganDriver: "No early Link"
-        ),
-        FeatureDescriptor(
-            id: "early_base",
-            positiveKeepLabel: "Values opening a Turn 1–3 Base",
-            negativeKeepLabel: "Prefers Units over an opening Base",
-            shortKeepDriver: "Early Base",
-            shortMulliganDriver: "No early Base"
-        ),
-        FeatureDescriptor(
-            id: "blocker_or_draw",
-            positiveKeepLabel: "Values early Blockers & Draw/Ramp",
-            negativeKeepLabel: "Prefers raw tempo over Blockers/Draw",
-            shortKeepDriver: "Blocker / Draw",
-            shortMulliganDriver: "No Blocker/Draw"
-        ),
-        FeatureDescriptor(
-            id: "unit_ratio",
-            positiveKeepLabel: "Prefers Unit-heavy opening hands",
-            negativeKeepLabel: "Comfortable with fewer opening Units",
-            shortKeepDriver: "Strong Unit count",
-            shortMulliganDriver: "Low Unit count"
-        ),
-        FeatureDescriptor(
-            id: "pilot_flood",
-            positiveKeepLabel: "Tolerates multi-Pilot opening hands",
-            negativeKeepLabel: "Mulligans Pilot-flooded hands quickly",
-            shortKeepDriver: "Pilots playable",
-            shortMulliganDriver: "Pilot flood"
-        ),
-        FeatureDescriptor(
-            id: "base_flood",
-            positiveKeepLabel: "Keeps hands even with 2+ Bases",
-            negativeKeepLabel: "Sends back multi-Base hands",
-            shortKeepDriver: "Bases OK",
-            shortMulliganDriver: "2+ Bases clog"
-        ),
-        FeatureDescriptor(
-            id: "late_or_burst_load",
-            positiveKeepLabel: "Willing to keep top-heavy Lv.5+ hands",
-            negativeKeepLabel: "Mulligans Lv.5+ / Burst-heavy hands quickly",
-            shortKeepDriver: "Low brick weight",
-            shortMulliganDriver: "Top-heavy / Bursts"
-        ),
-        FeatureDescriptor(
-            id: "deck_speed",
-            positiveKeepLabel: "Keeps looser hands in slower decks",
-            negativeKeepLabel: "Mulligans aggressively in slower decks",
-            shortKeepDriver: "Deck pace fit",
-            shortMulliganDriver: "Too slow for deck"
-        ),
-    ]
+    static var descriptors: [FeatureDescriptor] {
+        [
+            FeatureDescriptor(
+                id: "going_first",
+                positiveKeepLabel: String(localized: "More likely to keep when Going 1st"),
+                negativeKeepLabel: String(localized: "More likely to keep when Going 2nd (EX)"),
+                shortKeepDriver: String(localized: "Going 1st fit"),
+                shortMulliganDriver: String(localized: "Prefers Going 2nd")
+            ),
+            FeatureDescriptor(
+                id: "earliest_unit",
+                positiveKeepLabel: String(localized: "Prioritizes an early Turn 1–2 Unit"),
+                negativeKeepLabel: String(localized: "Doesn't require an early Unit to keep"),
+                shortKeepDriver: String(localized: "Early Unit"),
+                shortMulliganDriver: String(localized: "No early Unit")
+            ),
+            FeatureDescriptor(
+                id: "early_curve",
+                positiveKeepLabel: String(localized: "Values dense Turn 1–3 playable curves"),
+                negativeKeepLabel: String(localized: "Comfortable with lighter Turn 1–3 curves"),
+                shortKeepDriver: String(localized: "Smooth T1–3 curve"),
+                shortMulliganDriver: String(localized: "Thin early curve")
+            ),
+            FeatureDescriptor(
+                id: "link_readiness",
+                positiveKeepLabel: String(localized: "Prioritizes Link Pairs ready on curve"),
+                negativeKeepLabel: String(localized: "Doesn't over-commit to Link Pairs"),
+                shortKeepDriver: String(localized: "Link Pair ready"),
+                shortMulliganDriver: String(localized: "No early Link")
+            ),
+            FeatureDescriptor(
+                id: "early_base",
+                positiveKeepLabel: String(localized: "Values opening a Turn 1–3 Base"),
+                negativeKeepLabel: String(localized: "Prefers Units over an opening Base"),
+                shortKeepDriver: String(localized: "Early Base"),
+                shortMulliganDriver: String(localized: "No early Base")
+            ),
+            FeatureDescriptor(
+                id: "blocker_or_draw",
+                positiveKeepLabel: String(localized: "Values early Blockers & Draw/Ramp"),
+                negativeKeepLabel: String(localized: "Prefers raw tempo over Blockers/Draw"),
+                shortKeepDriver: String(localized: "Blocker / Draw"),
+                shortMulliganDriver: String(localized: "No Blocker/Draw")
+            ),
+            FeatureDescriptor(
+                id: "unit_ratio",
+                positiveKeepLabel: String(localized: "Prefers Unit-heavy opening hands"),
+                negativeKeepLabel: String(localized: "Comfortable with fewer opening Units"),
+                shortKeepDriver: String(localized: "Strong Unit count"),
+                shortMulliganDriver: String(localized: "Low Unit count")
+            ),
+            FeatureDescriptor(
+                id: "pilot_flood",
+                positiveKeepLabel: String(localized: "Tolerates multi-Pilot opening hands"),
+                negativeKeepLabel: String(localized: "Mulligans Pilot-flooded hands quickly"),
+                shortKeepDriver: String(localized: "Pilots playable"),
+                shortMulliganDriver: String(localized: "Pilot flood")
+            ),
+            FeatureDescriptor(
+                id: "base_flood",
+                positiveKeepLabel: String(localized: "Keeps hands even with 2+ Bases"),
+                negativeKeepLabel: String(localized: "Sends back multi-Base hands"),
+                shortKeepDriver: String(localized: "Bases OK"),
+                shortMulliganDriver: String(localized: "2+ Bases clog")
+            ),
+            FeatureDescriptor(
+                id: "late_or_burst_load",
+                positiveKeepLabel: String(localized: "Willing to keep top-heavy Lv.5+ hands"),
+                negativeKeepLabel: String(localized: "Mulligans Lv.5+ / Burst-heavy hands quickly"),
+                shortKeepDriver: String(localized: "Low brick weight"),
+                shortMulliganDriver: String(localized: "Top-heavy / Bursts")
+            ),
+            FeatureDescriptor(
+                id: "deck_speed",
+                positiveKeepLabel: String(localized: "Keeps looser hands in slower decks"),
+                negativeKeepLabel: String(localized: "Mulligans aggressively in slower decks"),
+                shortKeepDriver: String(localized: "Deck pace fit"),
+                shortMulliganDriver: String(localized: "Too slow for deck")
+            ),
+        ]
+    }
 
     static func extract(
         hand: [Card],

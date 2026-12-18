@@ -20,13 +20,15 @@ final class MatchRecord {
     var notes: String = ""
     var playedAt: Date = Date()
 
-    static let rulesDisputePresets: [String] = [
-        "Non-Burst Shield to Hand",
-        "Illegal Link / Level",
-        "Extra Draw / Resource",
-        "Misruled Card Effect",
-        "Suspected Cheat",
-    ]
+    static var rulesDisputePresets: [String] {
+        [
+            String(localized: "Non-Burst Shield to Hand"),
+            String(localized: "Illegal Link / Level"),
+            String(localized: "Extra Draw / Resource"),
+            String(localized: "Misruled Card Effect"),
+            String(localized: "Suspected Cheat"),
+        ]
+    }
 
     var deck: Deck?
     var session: MatchSession?
@@ -98,16 +100,16 @@ final class MatchRecord {
     var resolvedDeckName: String {
         if let name = deck?.name, !name.isEmpty { return name }
         if !deckNameSnapshot.isEmpty { return deckNameSnapshot }
-        return "Deleted Deck"
+        return String(localized: "Deleted Deck")
     }
 
     var opponentDisplayLabel: String {
         let trimmed = opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines)
-        let colorLabel = opponentColors.map(\.rawValue).joined(separator: "/")
+        let colorLabel = opponentColors.map(\.localizedName).joined(separator: "/")
         if !trimmed.isEmpty {
             return trimmed
         }
-        return colorLabel.isEmpty ? "Unknown Deck" : colorLabel
+        return colorLabel.isEmpty ? String(localized: "Unknown Deck") : colorLabel
     }
 
     var analyticsSnapshot: MatchRecordSnapshot {

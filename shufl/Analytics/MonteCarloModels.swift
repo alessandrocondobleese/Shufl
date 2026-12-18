@@ -12,42 +12,42 @@ nonisolated enum MulliganStrategy: String, CaseIterable, Hashable, Sendable, Ide
 
     var displayName: String {
         switch self {
-        case .playTurn1: "Play on Turn 1"
-        case .unitTurn1: "Unit on Turn 1"
-        case .standardEarlyPlay: "Play by Turn 2"
-        case .aggroUnitT2: "Unit by Turn 2"
-        case .linkHunter: "Link or Turn 2 Play"
-        case .none: "Keep Every Hand"
+        case .playTurn1: String(localized: "Play on Turn 1")
+        case .unitTurn1: String(localized: "Unit on Turn 1")
+        case .standardEarlyPlay: String(localized: "Play by Turn 2")
+        case .aggroUnitT2: String(localized: "Unit by Turn 2")
+        case .linkHunter: String(localized: "Link or Turn 2 Play")
+        case .none: String(localized: "Keep Every Hand")
         }
     }
 
     var shortName: String {
         switch self {
-        case .playTurn1: "Play T1"
-        case .unitTurn1: "Unit T1"
-        case .standardEarlyPlay: "Play by T2"
-        case .aggroUnitT2: "Unit by T2"
-        case .linkHunter: "Link / T2"
-        case .none: "No Mulligan"
+        case .playTurn1: String(localized: "Play T1")
+        case .unitTurn1: String(localized: "Unit T1")
+        case .standardEarlyPlay: String(localized: "Play by T2")
+        case .aggroUnitT2: String(localized: "Unit by T2")
+        case .linkHunter: String(localized: "Link / T2")
+        case .none: String(localized: "No Mulligan")
         }
     }
 
     func plainExplanation(goingFirst: Bool) -> String {
-        let t1Cap = goingFirst ? "Lv.1 / Cost 1" : "Lv.≤2 / Cost≤2 (with EX)"
-        let t2Cap = goingFirst ? "Lv.≤2 / Cost≤2" : "Lv.≤3 / Cost≤3 (with EX)"
+        let t1Cap = goingFirst ? String(localized: "Lv.1 / Cost 1") : String(localized: "Lv.≤2 / Cost≤2 (with EX)")
+        let t2Cap = goingFirst ? String(localized: "Lv.≤2 / Cost≤2") : String(localized: "Lv.≤3 / Cost≤3 (with EX)")
         switch self {
         case .playTurn1:
-            return "Keeps opening hands with any \(t1Cap) card to play on Turn 1. Mulligans everything else."
+            return String(localized: "Keeps opening hands with any \(t1Cap) card to play on Turn 1. Mulligans everything else.")
         case .unitTurn1:
-            return "Keeps opening hands with a \(t1Cap) Unit for Turn 1. Mulligans everything else."
+            return String(localized: "Keeps opening hands with a \(t1Cap) Unit for Turn 1. Mulligans everything else.")
         case .standardEarlyPlay:
-            return "Keeps opening hands with any \(t2Cap) card to play by Turn 2. Mulligans everything else."
+            return String(localized: "Keeps opening hands with any \(t2Cap) card to play by Turn 2. Mulligans everything else.")
         case .aggroUnitT2:
-            return "Keeps opening hands with a \(t2Cap) Unit by Turn 2. Mulligans everything else."
+            return String(localized: "Keeps opening hands with a \(t2Cap) Unit by Turn 2. Mulligans everything else.")
         case .linkHunter:
-            return "Keeps opening hands with a matching Unit + Pilot Link pair, or any \(t2Cap) play. Mulligans everything else."
+            return String(localized: "Keeps opening hands with a matching Unit + Pilot Link pair, or any \(t2Cap) play. Mulligans everything else.")
         case .none:
-            return "Never mulligans—shows your raw opening hand consistency."
+            return String(localized: "Never mulligans—shows your raw opening hand consistency.")
         }
     }
 

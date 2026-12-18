@@ -147,7 +147,7 @@ struct PlaySetupView: View {
                             }
                         }
                     } label: {
-                        CompactMenuButtonLabel(title: activeDeck.map { "\($0.name) (v\($0.currentVersionNumber))" } ?? "Select Deck")
+                        CompactMenuButtonLabel(title: activeDeck.map { "\($0.name) (v\($0.currentVersionNumber))" } ?? String(localized: "Select Deck"))
                     }
                 }
             }
@@ -304,7 +304,7 @@ struct PlaySetupView: View {
                             )
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(color.rawValue) opponent color")
+                        .accessibilityLabel("\(color.localizedName) opponent color")
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
@@ -372,7 +372,7 @@ struct PlaySetupView: View {
         let deck = activeDeck
         let entries = deck?.resolvedEntries(using: catalog) ?? []
         liveMatch.startMatch(
-            deckName: deck?.name ?? "Quick Match",
+            deckName: deck?.name ?? String(localized: "Quick Match"),
             deckID: deck?.id,
             deckVersion: deck?.currentVersionNumber ?? 1,
             entries: entries

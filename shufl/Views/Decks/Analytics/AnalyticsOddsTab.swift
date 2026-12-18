@@ -10,6 +10,14 @@ struct AnalyticsOddsTab: View {
         case cards = "Cards"
         case linkCombo = "Link Pair"
         var id: String { rawValue }
+
+        var localizedName: String {
+            switch self {
+            case .criteria: String(localized: "Filter")
+            case .cards: String(localized: "Cards")
+            case .linkCombo: String(localized: "Link Pair")
+            }
+        }
     }
 
     enum NumericComparison: String, CaseIterable, Identifiable {
@@ -18,6 +26,15 @@ struct AnalyticsOddsTab: View {
         case atMost = "≤"
         case atLeast = "≥"
         var id: String { rawValue }
+
+        var localizedName: String {
+            switch self {
+            case .any: String(localized: "Any")
+            case .equal: "="
+            case .atMost: "≤"
+            case .atLeast: "≥"
+            }
+        }
 
         func matches(_ value: Int, target: Int) -> Bool {
             switch self {
@@ -33,6 +50,13 @@ struct AnalyticsOddsTab: View {
         case byLevel = "By Level (1st vs 2nd)"
         case byTurn = "By Turn"
         var id: String { rawValue }
+
+        var localizedName: String {
+            switch self {
+            case .byLevel: String(localized: "By Level (1st vs 2nd)")
+            case .byTurn: String(localized: "By Turn")
+            }
+        }
     }
 
     enum QuickPreset: String, CaseIterable, Identifiable {
@@ -46,6 +70,20 @@ struct AnalyticsOddsTab: View {
         case earlyLevel = "Lv. ≤ 3"
         case lowCost = "Cost ≤ 2"
         var id: String { rawValue }
+
+        var localizedName: String {
+            switch self {
+            case .anyUnit: "Unit"
+            case .earlyUnit: String(localized: "T1–2 Unit")
+            case .anyPilot: "Pilot"
+            case .anyBase: "Base"
+            case .blocker: "Blocker"
+            case .actionCmd: String(localized: "Action Cmd")
+            case .anyBurst: "Burst"
+            case .earlyLevel: "Lv. ≤ 3"
+            case .lowCost: String(localized: "Cost ≤ 2")
+            }
+        }
     }
 
     @State private var calcMode: CalcTargetMode = .criteria
@@ -137,7 +175,7 @@ struct AnalyticsOddsTab: View {
 
             Picker("Target Mode", selection: $calcMode) {
                 ForEach(CalcTargetMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
+                    Text(mode.localizedName).tag(mode)
                 }
             }
             .pickerStyle(.segmented)
@@ -201,8 +239,8 @@ struct AnalyticsOddsTab: View {
                     }
                     let linkProb = levelPoints.first(where: { $0.effectiveLevel == synergy.targetLinkLevel })?.probability ?? 0
                     probabilityOutputBlock(
-                        copiesLabel: "\(synergy.unitCopies) Unit + \(synergy.totalMatchingPilotCopies) Pilot (Lv.\(synergy.targetLinkLevel))",
-                        takeaway: "You'll draw both \(synergy.unit.name) and a matching Pilot by Lv.\(synergy.targetLinkLevel) in \(linkProb.percentFormatted) of games (\(humanFrequencyPhrase(linkProb))). ★ marks Link-ready Level.",
+                        copiesLabel: String(localized: "\(synergy.unitCopies) Unit + \(synergy.totalMatchingPilotCopies) Pilot (Lv.\(synergy.targetLinkLevel))"),
+                        takeaway: String(localized: "You'll draw both \(synergy.unit.name) and a matching Pilot by Lv.\(synergy.targetLinkLevel) in \(linkProb.percentFormatted) of games (\(humanFrequencyPhrase(linkProb))). ★ marks Link-ready Level."),
                         opening: synergy.openingComboOdds,
                         mulligan: synergy.mulliganComboOdds,
                         shieldHits: nil,
@@ -261,15 +299,19 @@ struct AnalyticsOddsTab: View {
                 let samplePoint = curve.first(where: { $0.turn == 2 }) ?? curve.first
                 let takeawayText: String = {
                     guard hits > 0 else {
-                        return "No cards in your Main Deck currently match this selection."
+                        return String(localized: "No cards in your Main Deck currently match this selection.")
                     }
                     if let pt = samplePoint {
-                        return "With \(hits) matching card\(hits == 1 ? "" : "s"), you'll draw at least \(calcMinCopies) by \(pt.label) in \(pt.probability.percentFormatted) of games (\(humanFrequencyPhrase(pt.probability)))."
+                        return hits == 1
+                            ? String(localized: "With 1 matching card, you'll draw at least \(calcMinCopies) by \(pt.label) in \(pt.probability.percentFormatted) of games (\(humanFrequencyPhrase(pt.probability))).")
+                            : String(localized: "With \(hits) matching cards, you'll draw at least \(calcMinCopies) by \(pt.label) in \(pt.probability.percentFormatted) of games (\(humanFrequencyPhrase(pt.probability))).")
                     }
-                    return "With \(hits) matching card\(hits == 1 ? "" : "s"), you'll open at least \(calcMinCopies) in \(opening.percentFormatted) of hands."
+                    return hits == 1
+                        ? String(localized: "With 1 matching card, you'll open at least \(calcMinCopies) in \(opening.percentFormatted) of hands.")
+                        : String(localized: "With \(hits) matching cards, you'll open at least \(calcMinCopies) in \(opening.percentFormatted) of hands.")
                 }()
                 probabilityOutputBlock(
-                    copiesLabel: "\(hits)/\(deckSize) matching",
+                    copiesLabel: String(localized: "\(hits)/\(deckSize) matching"),
                     takeaway: takeawayText,
                     opening: opening,
                     mulligan: mulligan,
@@ -315,7 +357,7 @@ struct AnalyticsOddsTab: View {
                         Button {
                             applyPreset(preset)
                         } label: {
-                            Text(preset.rawValue)
+                            Text(preset.localizedName)
                                 .font(.caption.weight(.semibold))
                                 .lineLimit(1)
                                 .padding(.horizontal, 10)
@@ -354,7 +396,7 @@ struct AnalyticsOddsTab: View {
                             set: { levelComparison = $0; activePreset = nil }
                         )) {
                             ForEach(NumericComparison.allCases) { op in
-                                Text(op.rawValue).tag(op)
+                                Text(op.localizedName).tag(op)
                             }
                         }
                         .pickerStyle(.segmented)
@@ -381,7 +423,7 @@ struct AnalyticsOddsTab: View {
                             set: { costComparison = $0; activePreset = nil }
                         )) {
                             ForEach(NumericComparison.allCases) { op in
-                                Text(op.rawValue).tag(op)
+                                Text(op.localizedName).tag(op)
                             }
                         }
                         .pickerStyle(.segmented)
@@ -396,7 +438,7 @@ struct AnalyticsOddsTab: View {
                             }
                         } label: {
                             criteriaMenuChip(
-                                label: typeFilter.map { "Type: \($0.displayName)" } ?? "Type: Any",
+                                label: typeFilter.map { String(localized: "Type: \($0.displayName)") } ?? String(localized: "Type: Any"),
                                 isActive: typeFilter != nil
                             )
                         }
@@ -406,11 +448,11 @@ struct AnalyticsOddsTab: View {
                                 Button("Any Color") { colorFilter = nil; activePreset = nil }
                                 Divider()
                                 ForEach(deckColors) { color in
-                                    Button(color.rawValue) { colorFilter = color; activePreset = nil }
+                                    Button(color.localizedName) { colorFilter = color; activePreset = nil }
                                 }
                             } label: {
                                 criteriaMenuChip(
-                                    label: colorFilter.map { "Color: \($0.rawValue)" } ?? "Color: Any",
+                                    label: colorFilter.map { String(localized: "Color: \($0.localizedName)") } ?? String(localized: "Color: Any"),
                                     isActive: colorFilter != nil
                                 )
                             }
@@ -425,7 +467,7 @@ struct AnalyticsOddsTab: View {
                                 }
                             } label: {
                                 criteriaMenuChip(
-                                    label: keywordFilter.map { "Keyword: \($0.rawValue)" } ?? "Keyword: Any",
+                                    label: keywordFilter.map { String(localized: "Keyword: \($0.rawValue)") } ?? String(localized: "Keyword: Any"),
                                     isActive: keywordFilter != nil
                                 )
                             }
@@ -440,7 +482,7 @@ struct AnalyticsOddsTab: View {
                                 }
                             } label: {
                                 criteriaMenuChip(
-                                    label: triggerFilter.map { "Trigger: \($0)" } ?? "Trigger: Any",
+                                    label: triggerFilter.map { String(localized: "Trigger: \($0)") } ?? String(localized: "Trigger: Any"),
                                     isActive: triggerFilter != nil
                                 )
                             }
@@ -455,7 +497,7 @@ struct AnalyticsOddsTab: View {
                                 }
                             } label: {
                                 criteriaMenuChip(
-                                    label: traitFilter.map { "Trait: \($0)" } ?? "Trait: Any",
+                                    label: traitFilter.map { String(localized: "Trait: \($0)") } ?? String(localized: "Trait: Any"),
                                     isActive: traitFilter != nil
                                 )
                             }
@@ -603,7 +645,7 @@ struct AnalyticsOddsTab: View {
                     }
                 } label: {
                     CompactMenuButtonLabel(
-                        title: activeSyn.map { "\($0.unit.name) (\($0.totalMatchingPilotCopies) Pilots)" } ?? "Choose Unit"
+                        title: activeSyn.map { "\($0.unit.name) (\($0.totalMatchingPilotCopies) Pilots)" } ?? String(localized: "Choose Unit")
                     )
                 }
             }
@@ -679,11 +721,11 @@ struct AnalyticsOddsTab: View {
     }
 
     private func humanFrequencyPhrase(_ probability: Double) -> String {
-        if probability >= 0.995 { return "virtually every game" }
-        if probability >= 0.95 { return "nearly every game" }
-        if probability > 0 && probability < 0.05 { return "rare, <1 in 10" }
+        if probability >= 0.995 { return String(localized: "virtually every game") }
+        if probability >= 0.95 { return String(localized: "nearly every game") }
+        if probability > 0 && probability < 0.05 { return String(localized: "rare, <1 in 10") }
         let inTen = max(1, min(9, Int((probability * 10).rounded())))
-        return "about \(inTen) in 10"
+        return String(localized: "about \(inTen) in 10")
     }
 
     private struct OddsSeriesPoint: Identifiable {
@@ -704,8 +746,8 @@ struct AnalyticsOddsTab: View {
         comparisonCurve: [TurnProbability]?,
         showCurveControls: Bool
     ) -> some View {
-        let primarySeriesName = calcGoingFirst ? "Going 1st" : "Going 2nd (EX)"
-        let secondarySeriesName = calcGoingFirst ? "Going 2nd (EX)" : "Going 1st"
+        let primarySeriesName = calcGoingFirst ? String(localized: "Going 1st") : String(localized: "Going 2nd (EX)")
+        let secondarySeriesName = calcGoingFirst ? String(localized: "Going 2nd (EX)") : String(localized: "Going 1st")
         let chartSeries: [OddsSeriesPoint] = {
             var rows = curve.map { OddsSeriesPoint(label: $0.label, series: primarySeriesName, probability: $0.probability * 100) }
             if let comp = comparisonCurve {
@@ -724,7 +766,7 @@ struct AnalyticsOddsTab: View {
 
             HStack(spacing: 10) {
                 StatMetricTile(title: "Opening 5", value: opening.precisePercentFormatted, subtitle: copiesLabel, tint: .blue, surface: .nested)
-                StatMetricTile(title: "With Mulligan", value: mulligan.precisePercentFormatted, subtitle: "Redraw opening 5", tint: .green, surface: .nested)
+                StatMetricTile(title: "With Mulligan", value: mulligan.precisePercentFormatted, subtitle: String(localized: "Redraw opening 5"), tint: .green, surface: .nested)
             }
 
             if let hits = shieldHits, hits > 0 {
@@ -767,10 +809,10 @@ struct AnalyticsOddsTab: View {
                 HStack(spacing: 8) {
                     Menu {
                         ForEach(CurveAxisMode.allCases) { axis in
-                            Button(axis.rawValue) { curveAxisMode = axis }
+                            Button(axis.localizedName) { curveAxisMode = axis }
                         }
                     } label: {
-                        CompactMenuButtonLabel(title: curveAxisMode.rawValue)
+                        CompactMenuButtonLabel(title: curveAxisMode.localizedName)
                     }
 
                     Spacer()
@@ -810,8 +852,8 @@ struct AnalyticsOddsTab: View {
                 }
             }
             .chartForegroundStyleScale([
-                "Going 1st": Color.blue,
-                "Going 2nd (EX)": Color.teal,
+                String(localized: "Going 1st"): Color.blue,
+                String(localized: "Going 2nd (EX)"): Color.teal,
             ])
             .chartYScale(domain: 0...100)
             .chartYAxis {

@@ -11,6 +11,19 @@ nonisolated enum CardSortOrder: String, CaseIterable, Hashable, Sendable, Identi
     case nameAscending = "Name"
 
     var id: String { rawValue }
+
+    var localizedName: String {
+        switch self {
+        case .codeAscending: String(localized: "Code")
+        case .levelAscending: String(localized: "Level ↑")
+        case .levelDescending: String(localized: "Level ↓")
+        case .costAscending: String(localized: "Cost ↑")
+        case .costDescending: String(localized: "Cost ↓")
+        case .apDescending: String(localized: "AP ↓")
+        case .hpDescending: String(localized: "HP ↓")
+        case .nameAscending: String(localized: "Name")
+        }
+    }
 }
 
 nonisolated struct CardFilter: Hashable, Sendable {

@@ -35,19 +35,19 @@ struct AnalyticsSynergiesTab: View {
                     StatMetricTile(
                         title: "Active Links",
                         value: "\(link.totalLinkPairCount)",
-                        subtitle: "Unit–Pilot pairs",
+                        subtitle: String(localized: "Unit–Pilot pairs"),
                         tint: link.totalLinkPairCount > 0 ? .green : .secondary
                     )
                     StatMetricTile(
                         title: "Link Units",
                         value: "\(link.coveredLinkedUnitCopies)/\(link.totalLinkedUnitCopies)",
-                        subtitle: link.orphanUnits.isEmpty ? "All paired" : "\(link.orphanUnits.count) missing Pilot",
+                        subtitle: link.orphanUnits.isEmpty ? String(localized: "All paired") : String(localized: "\(link.orphanUnits.count) missing Pilot"),
                         tint: link.orphanUnits.isEmpty ? .primary : .orange
                     )
                     StatMetricTile(
                         title: "Link Pilots",
                         value: "\(link.linkedPilotCopies)/\(link.totalPilotCopies)",
-                        subtitle: "\(link.unlinkedPilots.count) unlinked"
+                        subtitle: String(localized: "\(link.unlinkedPilots.count) unlinked")
                     )
                 }
             }
@@ -211,14 +211,14 @@ struct AnalyticsSynergiesTab: View {
                     StatMetricTile(
                         title: "Avg Bursts",
                         value: String(format: "%.1f", report.burstOdds.expectedInSixShields),
-                        subtitle: "Expected in 6 Shields",
+                        subtitle: String(localized: "Expected in 6 Shields"),
                         tint: .pink,
                         surface: .nested
                     )
                     StatMetricTile(
                         title: "1+ Burst",
                         value: report.burstOdds.atLeastOne.percentFormatted,
-                        subtitle: "0 Bursts: \(zeroBurst.percentFormatted)",
+                        subtitle: String(localized: "0 Bursts: \(zeroBurst.percentFormatted)"),
                         tint: .pink,
                         surface: .nested
                     )
@@ -324,10 +324,12 @@ struct AnalyticsSynergiesTab: View {
     }
 
     private var combatEfficiencySection: some View {
+        let yourDeckSeries = String(localized: "Your Deck")
+        let formatAvgSeries = String(localized: "Format Avg")
         let bars: [CombatChartBar] = synergy.combatByLevel.flatMap { row in
             [
-                CombatChartBar(level: "Lv.\(row.level)", series: "Your Deck", statTotal: row.deckStatTotal),
-                CombatChartBar(level: "Lv.\(row.level)", series: "Format Avg", statTotal: row.formatStatTotal),
+                CombatChartBar(level: "Lv.\(row.level)", series: yourDeckSeries, statTotal: row.deckStatTotal),
+                CombatChartBar(level: "Lv.\(row.level)", series: formatAvgSeries, statTotal: row.formatStatTotal),
             ]
         }
 
@@ -366,8 +368,8 @@ struct AnalyticsSynergiesTab: View {
                 }
                 .chartYAxisLabel("Avg AP + HP")
                 .chartForegroundStyleScale([
-                    "Your Deck": Color.accentColor,
-                    "Format Avg": Color.secondary.opacity(0.68),
+                    yourDeckSeries: Color.accentColor,
+                    formatAvgSeries: Color.secondary.opacity(0.68),
                 ])
                 .chartLegend(position: .bottom)
                 .frame(height: 185)
@@ -388,9 +390,9 @@ struct AnalyticsSynergiesTab: View {
                             )
                         }
                         WrappingChipLayout(spacing: 6, lineSpacing: 6) {
-                            CardBadgePill(label: "3+ AP (EX Base): \(ap3Plus)", tint: .orange)
-                            CardBadgePill(label: "5+ AP (Base): \(ap5Plus)", tint: .red)
-                            CardBadgePill(label: "4+ HP (Survives 3 AP): \(hp4Plus)", tint: .green)
+                            CardBadgePill(label: String(localized: "3+ AP (EX Base): \(ap3Plus)"), tint: .orange)
+                            CardBadgePill(label: String(localized: "5+ AP (Base): \(ap5Plus)"), tint: .red)
+                            CardBadgePill(label: String(localized: "4+ HP (Survives 3 AP): \(hp4Plus)"), tint: .green)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }

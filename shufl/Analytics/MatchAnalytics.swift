@@ -8,6 +8,15 @@ nonisolated enum MatchTimeWindow: String, CaseIterable, Hashable, Sendable, Iden
 
     var id: String { rawValue }
 
+    var localizedName: String {
+        switch self {
+        case .all: String(localized: "All Time")
+        case .last10: String(localized: "Last 10")
+        case .last25: String(localized: "Last 25")
+        case .last30Days: String(localized: "30 Days")
+        }
+    }
+
     func apply(to matches: [MatchRecordSnapshot], now: Date = Date()) -> [MatchRecordSnapshot] {
         let newestFirst = matches.sorted { $0.playedAt > $1.playedAt }
         switch self {
@@ -79,15 +88,15 @@ nonisolated struct MatchRecordSnapshot: Hashable, Sendable, Identifiable {
         let trimmed = opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { return trimmed }
         if !opponentColors.isEmpty {
-            return opponentColors.map(\.rawValue).joined(separator: " / ")
+            return opponentColors.map(\.localizedName).joined(separator: " / ")
         }
-        return "Unspecified"
+        return String(localized: "Unspecified")
     }
 
     var colorPairKey: String {
         let sorted = GundamColor.allCases.filter { opponentColors.contains($0) }
-        guard !sorted.isEmpty else { return "Unspecified" }
-        return sorted.map(\.rawValue).joined(separator: " / ")
+        guard !sorted.isEmpty else { return String(localized: "Unspecified") }
+        return sorted.map(\.localizedName).joined(separator: " / ")
     }
 }
 

@@ -5,6 +5,14 @@ nonisolated enum DeckSpeedProfile: String, Hashable, Sendable {
     case midrange = "Midrange"
     case control = "Control / Late"
 
+    var localizedName: String {
+        switch self {
+        case .fast: String(localized: "Fast / Aggro")
+        case .midrange: String(localized: "Midrange")
+        case .control: String(localized: "Control / Late")
+        }
+    }
+
     /// Classifies deck speed strictly using proactive early Units (Lv.1–2) and average level,
     /// so Control decks with cheap Bases/Action Commands aren't misclassified as Aggro.
     static func classify(analytics: DeckAnalyticsReport) -> DeckSpeedProfile {
@@ -35,12 +43,28 @@ nonisolated enum MulliganVerdict: String, Hashable, Sendable {
     case keep = "Keep"
     case closeCall = "Close Call"
     case mulligan = "Mulligan"
+
+    var localizedName: String {
+        switch self {
+        case .strongKeep: String(localized: "Strong Keep")
+        case .keep: String(localized: "Keep")
+        case .closeCall: String(localized: "Close Call")
+        case .mulligan: String(localized: "Mulligan")
+        }
+    }
 }
 
 nonisolated enum MulliganQuizChoice: String, CaseIterable, Hashable, Sendable, Identifiable {
     case keep = "Keep"
     case mulligan = "Mulligan"
     var id: String { rawValue }
+
+    var localizedName: String {
+        switch self {
+        case .keep: String(localized: "Keep")
+        case .mulligan: String(localized: "Mulligan")
+        }
+    }
 }
 
 nonisolated enum MulliganQuizOutcome: Hashable, Sendable {
@@ -169,7 +193,7 @@ nonisolated enum HandMulliganAdvisor {
                 expectedMulliganScore: 50,
                 chanceToImprove: 1.0,
                 deckPercentile: 0,
-                headline: "Deal an opening hand to evaluate.",
+                headline: String(localized: "Deal an opening hand to evaluate."),
                 reasons: [],
                 breakdown: [],
                 goingFirst: goingFirst,
@@ -301,16 +325,17 @@ nonisolated enum HandMulliganAdvisor {
             if let sim = context.tempoReport(goingFirst: goingFirst) {
                 let t2Any = sim.turnMetrics(2)?.anyPlayableRate ?? 0
                 let t2Unit = sim.turnMetrics(2)?.unitPlayableRate ?? 0
-                return "Deck baseline (\(goingFirst ? "Going 1st" : "Going 2nd (EX)")): \(pct(t2Any)) T2 play, \(pct(t2Unit)) T2 Unit. Redrawing 5 from the \(canonicalUnseen.count) unseen cards averages \(expectedInt)/100 (\(pct(chanceToImprove)) to improve)."
+                let orderLabel = goingFirst ? String(localized: "Going 1st") : String(localized: "Going 2nd (EX)")
+                return String(localized: "Deck baseline (\(orderLabel)): \(pct(t2Any)) T2 play, \(pct(t2Unit)) T2 Unit. Redrawing 5 from the \(canonicalUnseen.count) unseen cards averages \(expectedInt)/100 (\(pct(chanceToImprove)) to improve).")
             }
-            return "Redrawing 5 fresh cards from the \(canonicalUnseen.count) unseen cards averages \(expectedInt)/100 (\(pct(chanceToImprove)) to improve)."
+            return String(localized: "Redrawing 5 fresh cards from the \(canonicalUnseen.count) unseen cards averages \(expectedInt)/100 (\(pct(chanceToImprove)) to improve).")
         }()
         breakdown.append(
             HandFactorBreakdown(
                 id: "tempo-ev",
-                category: "Mulligan Math & Baseline",
-                sourceTab: "Tempo",
-                summary: "Avg mulligan: \(expectedInt)/100 (\(pct(chanceToImprove)) to improve)",
+                category: String(localized: "Mulligan Math & Baseline"),
+                sourceTab: String(localized: "Tempo"),
+                summary: String(localized: "Avg mulligan: \(expectedInt)/100 (\(pct(chanceToImprove)) to improve)"),
                 detail: tempoBaselineNote,
                 impactPoints: currentScore - expectedInt
             )
@@ -319,24 +344,33 @@ nonisolated enum HandMulliganAdvisor {
         if let matches = context.matches, matches.overall.total >= 5 {
             var matchParts: [String] = []
             if !detailed.mvpHits.isEmpty {
-                matchParts.append("Proven MVP: \(detailed.mvpHits.joined(separator: ", "))")
+                let mvps = detailed.mvpHits.joined(separator: ", ")
+                matchParts.append(String(localized: "Proven MVP: \(mvps)"))
             }
             if matches.keptHand.total >= 5 && matches.withMulligan.total >= 5 {
-                matchParts.append("History: \(pct(matches.keptHand.winRate)) Win Rate on kept hands vs \(pct(matches.withMulligan.winRate)) after mulligans (informational).")
+                matchParts.append(String(localized: "History: \(pct(matches.keptHand.winRate)) Win Rate on kept hands vs \(pct(matches.withMulligan.winRate)) after mulligans (informational)."))
             }
             if matches.goingFirst.total >= 3 && matches.goingSecond.total >= 3 {
                 let orderStr = goingFirst
-                    ? "Going 1st Win Rate: \(pct(matches.goingFirst.winRate)) (\(matches.goingFirst.recordString))"
-                    : "Going 2nd Win Rate: \(pct(matches.goingSecond.winRate)) (\(matches.goingSecond.recordString))"
+                    ? String(localized: "Going 1st Win Rate: \(pct(matches.goingFirst.winRate)) (\(matches.goingFirst.recordString))")
+                    : String(localized: "Going 2nd Win Rate: \(pct(matches.goingSecond.winRate)) (\(matches.goingSecond.recordString))")
                 matchParts.append(orderStr)
             }
             if !matchParts.isEmpty {
+                let matchSummary: String = {
+                    if detailed.mvpHits.isEmpty {
+                        return String(localized: "\(matches.overall.total) clean games tracked")
+                    }
+                    return detailed.mvpHits.count == 1
+                        ? String(localized: "1 MVP card in hand")
+                        : String(localized: "\(detailed.mvpHits.count) MVP cards in hand")
+                }()
                 breakdown.append(
                     HandFactorBreakdown(
                         id: "matches-signal",
-                        category: "Match History",
-                        sourceTab: "Matches",
-                        summary: detailed.mvpHits.isEmpty ? "\(matches.overall.total) clean games tracked" : "\(detailed.mvpHits.count) MVP card\(detailed.mvpHits.count == 1 ? "" : "s") in hand",
+                        category: String(localized: "Match History"),
+                        sourceTab: String(localized: "Matches"),
+                        summary: matchSummary,
                         detail: matchParts.joined(separator: " "),
                         impactPoints: currentCore.mvpPts
                     )
@@ -346,19 +380,21 @@ nonisolated enum HandMulliganAdvisor {
 
         let headline: String = {
             if hasMulliganed {
-                if currentScore >= 68 { return "Strong final hand (\(currentScore)/100)." }
-                if currentScore >= 50 { return "Playable final hand (\(currentScore)/100)." }
-                return "Rough final hand (\(currentScore)/100) — stabilize with early draws and Shields."
+                if currentScore >= 68 { return String(localized: "Strong final hand (\(currentScore)/100).") }
+                if currentScore >= 50 { return String(localized: "Playable final hand (\(currentScore)/100).") }
+                return String(localized: "Rough final hand (\(currentScore)/100) — stabilize with early draws and Shields.")
             }
+            let pctImprove = pct(chanceToImprove)
+            let orderText = goingFirst ? String(localized: "Going 1st") : String(localized: "Going 2nd (EX)")
             switch verdict {
             case .strongKeep:
-                return "Keep this hand — only \(pct(chanceToImprove)) chance a mulligan does better."
+                return String(localized: "Keep this hand — only \(pctImprove) chance a mulligan does better.")
             case .keep:
-                return "Solid keep for \(goingFirst ? "Going 1st" : "Going 2nd (EX)") — beats your average mulligan."
+                return String(localized: "Solid keep for \(orderText) — beats your average mulligan.")
             case .closeCall:
-                return "Borderline hand (\(currentScore) vs \(expectedInt) avg mulligan) — keep if you like this curve."
+                return String(localized: "Borderline hand (\(currentScore) vs \(expectedInt) avg mulligan) — keep if you like this curve.")
             case .mulligan:
-                return "Send back 5 — \(pct(chanceToImprove)) chance to draw a stronger hand from the \(canonicalUnseen.count) remaining cards."
+                return String(localized: "Send back 5 — \(pctImprove) chance to draw a stronger hand from the \(canonicalUnseen.count) remaining cards.")
             }
         }()
 
@@ -963,22 +999,22 @@ nonisolated enum HandMulliganAdvisor {
 
         if let u1 = t1UnitCards.first {
             if goingFirst {
-                reasons.append(HandAdviceReason(id: "t1-unit", text: "Turn 1 Unit ready (\(u1.name))", tone: .positive, sourceTab: "Tempo"))
+                reasons.append(HandAdviceReason(id: "t1-unit", text: String(localized: "Turn 1 Unit ready (\(u1.name))"), tone: .positive, sourceTab: String(localized: "Tempo")))
             } else {
-                reasons.append(HandAdviceReason(id: "t1-unit-ex", text: "Turn 1 Unit with EX (\(u1.name))", tone: .positive, sourceTab: "Tempo"))
+                reasons.append(HandAdviceReason(id: "t1-unit-ex", text: String(localized: "Turn 1 Unit with EX (\(u1.name))"), tone: .positive, sourceTab: String(localized: "Tempo")))
             }
         } else if let p1 = t1PlayCards.first {
-            reasons.append(HandAdviceReason(id: "t1-play", text: "Turn 1 play available (\(p1.name))", tone: .positive, sourceTab: "Tempo"))
+            reasons.append(HandAdviceReason(id: "t1-play", text: String(localized: "Turn 1 play available (\(p1.name))"), tone: .positive, sourceTab: String(localized: "Tempo")))
         }
 
         if let u2 = t2UnitCards.first, t1UnitCards.isEmpty {
-            reasons.append(HandAdviceReason(id: "t2-unit", text: "Turn 2 Unit ready (\(u2.name))", tone: .positive, sourceTab: "Tempo"))
+            reasons.append(HandAdviceReason(id: "t2-unit", text: String(localized: "Turn 2 Unit ready (\(u2.name))"), tone: .positive, sourceTab: String(localized: "Tempo")))
         } else if let p2 = t2PlayCards.first, t1PlayCards.isEmpty {
-            reasons.append(HandAdviceReason(id: "t2-play", text: "Turn 2 play ready (\(p2.name))", tone: .positive, sourceTab: "Tempo"))
+            reasons.append(HandAdviceReason(id: "t2-play", text: String(localized: "Turn 2 play ready (\(p2.name))"), tone: .positive, sourceTab: String(localized: "Tempo")))
         }
 
         if core.hasEarlyBase, let base = bases.first {
-            reasons.append(HandAdviceReason(id: "early-base", text: "Early Base (\(base.name)) upgrades EX Base & adds 1 Shield", tone: .positive, sourceTab: "Overview"))
+            reasons.append(HandAdviceReason(id: "early-base", text: String(localized: "Early Base (\(base.name)) upgrades EX Base & adds 1 Shield"), tone: .positive, sourceTab: String(localized: "Overview")))
         }
 
         let unseenCount = unseenPool.count
@@ -992,36 +1028,37 @@ nonisolated enum HandMulliganAdvisor {
                 draws: min(2, unseenCount),
                 minimum: 1
             )
-            missingEarlySummary = "No Turn 2 Unit yet — \(pct(pRecover)) to draw 1 of \(unseenT2Units) left by Turn 2."
+            let pStr = pct(pRecover)
+            missingEarlySummary = String(localized: "No Turn 2 Unit yet — \(pStr) to draw 1 of \(unseenT2Units) left by Turn 2.")
             if core.t2PlayCount == 0 {
                 reasons.append(HandAdviceReason(
                     id: "no-t2-play",
-                    text: "No Turn 1–2 play (\(pct(pRecover)) to draw a T2 Unit)",
+                    text: String(localized: "No Turn 1–2 play (\(pStr) to draw a T2 Unit)"),
                     tone: .warning,
-                    sourceTab: "Odds"
+                    sourceTab: String(localized: "Odds")
                 ))
             } else {
                 reasons.append(HandAdviceReason(
                     id: "no-t2-unit",
-                    text: "No early Unit yet (\(pct(pRecover)) to draw by Turn 2)",
+                    text: String(localized: "No early Unit yet (\(pStr) to draw by Turn 2)"),
                     tone: .warning,
-                    sourceTab: "Odds"
+                    sourceTab: String(localized: "Odds")
                 ))
             }
         } else {
-            missingEarlySummary = "Early curve covered (\(core.t1PlayCount) T1, \(core.t2PlayCount) T2, \(core.t3PlayCount) T3 plays)."
+            missingEarlySummary = String(localized: "Early curve covered (\(core.t1PlayCount) T1, \(core.t2PlayCount) T2, \(core.t3PlayCount) T3 plays).")
         }
 
         let exPlanLabel = goingFirst
-            ? "Going 1st (T1 Lv.1, T2 Lv.2, T3 Lv.3)"
-            : "Going 2nd (EX spent on Turn \(max(1, core.bestEXPlanTurn)))"
+            ? String(localized: "Going 1st (T1 Lv.1, T2 Lv.2, T3 Lv.3)")
+            : String(localized: "Going 2nd (EX spent on Turn \(max(1, core.bestEXPlanTurn)))")
 
         breakdown.append(
             HandFactorBreakdown(
                 id: "curve",
-                category: "Early Curve (\(profile.rawValue))",
-                sourceTab: "Overview + Odds",
-                summary: "\(core.t1UnitCount) T1 Unit · \(core.t2UnitCount) T2 Unit · \(core.t3PlayCount) T3 plays",
+                category: String(localized: "Early Curve (\(profile.localizedName))"),
+                sourceTab: String(localized: "Overview + Odds"),
+                summary: String(localized: "\(core.t1UnitCount) T1 Unit · \(core.t2UnitCount) T2 Unit · \(core.t3PlayCount) T3 plays"),
                 detail: "\(exPlanLabel). \(missingEarlySummary)",
                 impactPoints: core.curvePts + core.oddsPts
             )
@@ -1032,31 +1069,32 @@ nonisolated enum HandMulliganAdvisor {
         for unit in units where unit.hasLinkRequirements {
             for pilot in allPilots where unit.matchesLink(with: pilot) {
                 let linkLv = max(unit.level, pilot.level)
-                synergyDetails.append("Link Pair: \(unit.name) + \(pilot.pilotName ?? pilot.name) (Lv.\(linkLv), Cost \(unit.cost)+\(pilot.cost))")
+                synergyDetails.append("Link: \(unit.name) + \(pilot.pilotName ?? pilot.name) (Lv.\(linkLv), C\(unit.cost)+\(pilot.cost))")
             }
         }
         if let linkTurn = core.bestLinkTurn, let linkLv = core.bestLinkLevel {
             reasons.append(HandAdviceReason(
                 id: "link-complete",
-                text: "Link Pair in hand — legal by Turn \(linkTurn) (Lv.\(linkLv))",
+                text: String(localized: "Link Pair in hand — legal by Turn \(linkTurn) (Lv.\(linkLv))"),
                 tone: .positive,
-                sourceTab: "Synergies"
+                sourceTab: String(localized: "Synergies")
             ))
         } else if core.bestHalfLinkProb >= 0.35 {
-            synergyDetails.append("Half-Link in hand (\(pct(core.bestHalfLinkProb)) to draw matching Pilot on curve)")
+            let pHalf = pct(core.bestHalfLinkProb)
+            synergyDetails.append(String(localized: "Half-Link in hand (\(pHalf) to draw matching Pilot on curve)"))
         }
         if core.traitHitCount > 0 {
-            synergyDetails.append("\(core.traitHitCount) Trait synergy pair\(core.traitHitCount == 1 ? "" : "s") active in hand")
+            synergyDetails.append(String(localized: "\(core.traitHitCount) Trait synergy active in hand"))
         }
 
         if !synergyDetails.isEmpty || context.analytics.linkSynergy.totalLinkPairCount > 0 {
             breakdown.append(
                 HandFactorBreakdown(
                     id: "synergy",
-                    category: "Links & Trait Support",
-                    sourceTab: "Synergies",
-                    summary: core.bestLinkTurn.map { "Link online Turn \($0)" } ?? (synergyDetails.isEmpty ? "No active combo yet" : "Partial synergy"),
-                    detail: synergyDetails.isEmpty ? "No Link Pair or trait combo assembled in opening 5." : synergyDetails.joined(separator: " · "),
+                    category: String(localized: "Links & Trait Support"),
+                    sourceTab: String(localized: "Synergies"),
+                    summary: core.bestLinkTurn.map { String(localized: "Link online Turn \($0)") } ?? (synergyDetails.isEmpty ? String(localized: "No active combo yet") : String(localized: "Partial synergy")),
+                    detail: synergyDetails.isEmpty ? String(localized: "No Link Pair or trait combo assembled in opening 5.") : synergyDetails.joined(separator: " · "),
                     impactPoints: core.synergyPts
                 )
             )
@@ -1065,43 +1103,43 @@ nonisolated enum HandMulliganAdvisor {
         // Hand Balance breakdown
         var structureNotes: [String] = []
         if units.isEmpty {
-            structureNotes.append("0 Units in opening 5")
-            reasons.append(HandAdviceReason(id: "zero-units", text: "No Units in hand — hard to contest board", tone: .warning, sourceTab: "Overview"))
+            structureNotes.append(String(localized: "0 Units in opening 5"))
+            reasons.append(HandAdviceReason(id: "zero-units", text: String(localized: "No Units in hand — hard to contest board"), tone: .warning, sourceTab: String(localized: "Overview")))
         } else if units.count >= 2 && units.count <= 4 {
-            structureNotes.append("Healthy Unit count (\(units.count))")
+            structureNotes.append(String(localized: "Healthy Unit count (\(units.count))"))
         }
         if purePilots.count >= 3 {
-            structureNotes.append("Pilot flood (\(purePilots.count) pure Pilots)")
-            reasons.append(HandAdviceReason(id: "pilot-flood", text: "Clunky hand: \(purePilots.count) Pilots need Units first", tone: .warning, sourceTab: "Overview"))
+            structureNotes.append(String(localized: "Pilot flood (\(purePilots.count) pure Pilots)"))
+            reasons.append(HandAdviceReason(id: "pilot-flood", text: String(localized: "Clunky hand: \(purePilots.count) Pilots need Units first"), tone: .warning, sourceTab: String(localized: "Overview")))
         } else if purePilots.count >= 2 && units.isEmpty {
-            structureNotes.append("\(purePilots.count) Pilots stranded with 0 Units")
+            structureNotes.append(String(localized: "\(purePilots.count) Pilots stranded with 0 Units"))
         }
         if bases.count >= 2 {
-            structureNotes.append("\(bases.count) Bases clog opening hand")
-            reasons.append(HandAdviceReason(id: "base-flood", text: "\(bases.count) Bases in opening 5 slow your start", tone: .warning, sourceTab: "Overview"))
+            structureNotes.append(String(localized: "\(bases.count) Bases clog opening hand"))
+            reasons.append(HandAdviceReason(id: "base-flood", text: String(localized: "\(bases.count) Bases in opening 5 slow your start"), tone: .warning, sourceTab: String(localized: "Overview")))
         }
         if highLevelCount >= 3 {
-            structureNotes.append("\(highLevelCount) late-game cards (Lv.5+)")
-            reasons.append(HandAdviceReason(id: "top-heavy", text: "Top-heavy: \(highLevelCount) cards at Lv.5+ sit idle early", tone: .warning, sourceTab: "Overview"))
+            structureNotes.append(String(localized: "\(highLevelCount) late-game cards (Lv.5+)"))
+            reasons.append(HandAdviceReason(id: "top-heavy", text: String(localized: "Top-heavy: \(highLevelCount) cards at Lv.5+ sit idle early"), tone: .warning, sourceTab: String(localized: "Overview")))
         }
         if core.burstOverload {
-            structureNotes.append("Heavy Burst cards stuck in hand instead of Shields")
-            reasons.append(HandAdviceReason(id: "burst-overload", text: "3+ Burst cards in hand — weakens your 6 Shields", tone: .warning, sourceTab: "Synergies"))
+            structureNotes.append(String(localized: "Heavy Burst cards stuck in hand instead of Shields"))
+            reasons.append(HandAdviceReason(id: "burst-overload", text: String(localized: "3+ Burst cards in hand — weakens your 6 Shields"), tone: .warning, sourceTab: String(localized: "Synergies")))
         }
         if core.t3PlayCount == 0 {
-            structureNotes.append("0 plays by Turn 3 (severe brick)")
-            reasons.append(HandAdviceReason(id: "t3-brick", text: "Severe brick: nothing playable in Turns 1–3", tone: .warning, sourceTab: "Tempo"))
+            structureNotes.append(String(localized: "0 plays by Turn 3 (severe brick)"))
+            reasons.append(HandAdviceReason(id: "t3-brick", text: String(localized: "Severe brick: nothing playable in Turns 1–3"), tone: .warning, sourceTab: String(localized: "Tempo")))
         }
 
-        let balanceSummary = "\(units.count) Units · \(allPilots.count) Pilots · \(bases.count) Bases"
+        let balanceSummary = String(localized: "\(units.count) Units · \(allPilots.count) Pilots · \(bases.count) Bases")
             + (highLevelCount > 0 ? " · \(highLevelCount) Lv.5+" : "")
         breakdown.append(
             HandFactorBreakdown(
                 id: "structure",
-                category: "Hand Balance",
-                sourceTab: "Overview",
+                category: String(localized: "Hand Balance"),
+                sourceTab: String(localized: "Overview"),
                 summary: balanceSummary,
-                detail: structureNotes.isEmpty ? "Clean, balanced card mix for your opening turns." : structureNotes.joined(separator: " · "),
+                detail: structureNotes.isEmpty ? String(localized: "Clean, balanced card mix for your opening turns.") : structureNotes.joined(separator: " · "),
                 impactPoints: core.structurePts
             )
         )
@@ -1112,15 +1150,16 @@ nonisolated enum HandMulliganAdvisor {
         for card in hand where !seenMVP.contains(card.code) {
             if let stat = context.mvpCardStats[card.code], card.level <= 5 {
                 seenMVP.insert(card.code)
-                mvpHits.append("\(card.name) (\(pct(stat.winRate)) in \(stat.total) games)")
+                let wrStr = pct(stat.winRate)
+                mvpHits.append(String(localized: "\(card.name) (\(wrStr) in \(stat.total) games)"))
             }
         }
         if let firstMVP = mvpHits.first {
             reasons.append(HandAdviceReason(
                 id: "mvp-hit",
-                text: "Includes proven deck MVP: \(firstMVP)",
+                text: String(localized: "Includes proven deck MVP: \(firstMVP)"),
                 tone: .positive,
-                sourceTab: "Matches"
+                sourceTab: String(localized: "Matches")
             ))
         }
 

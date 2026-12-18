@@ -7,6 +7,14 @@ enum DeckGroupingMode: String, CaseIterable, Identifiable {
     case cost = "Cost"
 
     var id: String { rawValue }
+
+    var localizedName: String {
+        switch self {
+        case .type: String(localized: "Type")
+        case .level: String(localized: "Level")
+        case .cost: String(localized: "Cost")
+        }
+    }
 }
 
 private struct CardDetailPresentation: Identifiable {
@@ -183,8 +191,8 @@ struct DeckBuilderView: View {
                             Label("No \(activeSection.displayName) Cards", systemImage: "plus.rectangle.on.rectangle")
                         } description: {
                             let hint = horizontalSizeClass == .regular
-                                ? "Use the + button on any card in the browser on the right to add it."
-                                : "Tap Add Cards to browse and add cards to \(activeSection.displayName)."
+                                ? String(localized: "Use the + button on any card in the browser on the right to add it.")
+                                : String(localized: "Tap Add Cards to browse and add cards to \(activeSection.displayName).")
                             if activeSection == .main {
                                 Text("50 Main Deck cards · Max 2 Colors · Up to 4 copies per card.\n\(hint)")
                             } else {
@@ -323,8 +331,8 @@ struct DeckBuilderView: View {
                         analytics.costCurve.map(\.totalCount).max() ?? 1
                     )
                     HStack(spacing: 12) {
-                        CompactCurveMiniBar(buckets: analytics.levelCurve, title: "Level Curve", sharedMaxCount: sharedMax)
-                        CompactCurveMiniBar(buckets: analytics.costCurve, title: "Cost Curve", sharedMaxCount: sharedMax)
+                        CompactCurveMiniBar(buckets: analytics.levelCurve, title: String(localized: "Level Curve"), sharedMaxCount: sharedMax)
+                        CompactCurveMiniBar(buckets: analytics.costCurve, title: String(localized: "Cost Curve"), sharedMaxCount: sharedMax)
                     }
                 }
             }
@@ -341,7 +349,7 @@ struct DeckBuilderView: View {
                     Menu {
                         Picker("Group By", selection: $grouping) {
                             ForEach(DeckGroupingMode.allCases) { mode in
-                                Text("Group by \(mode.rawValue)").tag(mode)
+                                Text("Group by \(mode.localizedName)").tag(mode)
                             }
                         }
                     } label: {
@@ -350,7 +358,7 @@ struct DeckBuilderView: View {
                             .frame(width: 34, height: 32)
                             .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
-                    .accessibilityLabel("Group deck cards by \(grouping.rawValue)")
+                    .accessibilityLabel("Group deck cards by \(grouping.localizedName)")
                 }
             }
         }
@@ -380,18 +388,18 @@ struct DeckBuilderView: View {
             let knownTypes = Set(CardType.mainDeckTypes)
             let otherItems = sectionEntries.filter { !knownTypes.contains($0.card.primaryType) }
             if !otherItems.isEmpty {
-                groups.append(EntryGroup(title: "Other Cards", items: otherItems))
+                groups.append(EntryGroup(title: String(localized: "Other Cards"), items: otherItems))
             }
             return groups
         case .level:
             let grouped = Dictionary(grouping: sectionEntries) { $0.card.level }
             return grouped.keys.sorted().map { level in
-                EntryGroup(title: "Level \(level)", items: grouped[level] ?? [])
+                EntryGroup(title: String(localized: "Level \(level)"), items: grouped[level] ?? [])
             }
         case .cost:
             let grouped = Dictionary(grouping: sectionEntries) { $0.card.cost }
             return grouped.keys.sorted().map { cost in
-                EntryGroup(title: "Cost \(cost)", items: grouped[cost] ?? [])
+                EntryGroup(title: String(localized: "Cost \(cost)"), items: grouped[cost] ?? [])
             }
         }
     }

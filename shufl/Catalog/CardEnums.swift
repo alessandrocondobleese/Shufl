@@ -18,6 +18,16 @@ nonisolated enum GundamColor: String, CaseIterable, Codable, Hashable, Sendable,
         case .purple: "P"
         }
     }
+
+    var localizedName: String {
+        switch self {
+        case .blue: String(localized: "Blue")
+        case .green: String(localized: "Green")
+        case .red: String(localized: "Red")
+        case .white: String(localized: "White")
+        case .purple: String(localized: "Purple")
+        }
+    }
 }
 
 nonisolated enum CardType: String, CaseIterable, Codable, Hashable, Sendable, Identifiable {
@@ -71,9 +81,9 @@ nonisolated enum CardZone: String, CaseIterable, Codable, Hashable, Sendable, Id
 
     var displayName: String {
         switch self {
-        case .space: "Space"
-        case .earth: "Earth"
-        case .spaceEarth: "Space / Earth"
+        case .space: String(localized: "Space")
+        case .earth: String(localized: "Earth")
+        case .spaceEarth: String(localized: "Space / Earth")
         }
     }
 }
@@ -87,17 +97,17 @@ nonisolated enum DeckSection: String, CaseIterable, Codable, Hashable, Sendable,
 
     var displayName: String {
         switch self {
-        case .main: "Main Deck"
-        case .resource: "Resources"
-        case .tokenEX: "Tokens & EX"
+        case .main: String(localized: "Main Deck")
+        case .resource: String(localized: "Resources")
+        case .tokenEX: String(localized: "Tokens & EX")
         }
     }
 
     var shortName: String {
         switch self {
-        case .main: "Main"
-        case .resource: "Resource"
-        case .tokenEX: "Tokens/EX"
+        case .main: String(localized: "Main")
+        case .resource: String(localized: "Resource")
+        case .tokenEX: String(localized: "Tokens/EX")
         }
     }
 }

@@ -12,6 +12,13 @@ struct MatchPerformanceSection: View {
         case archetype = "Archetype"
         case colors = "Colors"
         var id: String { rawValue }
+
+        var localizedName: String {
+            switch self {
+            case .archetype: String(localized: "Archetype")
+            case .colors: String(localized: "Colors")
+            }
+        }
     }
 
     @State private var matchupGrouping: MatchupGrouping = .archetype
@@ -40,9 +47,9 @@ struct MatchPerformanceSection: View {
         let bounds = report.overall.wilsonBounds
         let sampleNote: String
         switch report.overall.confidence {
-        case .low: sampleNote = "\(report.overall.recordString) · Small sample"
-        case .moderate: sampleNote = "\(report.overall.recordString) · Medium sample"
-        case .high: sampleNote = "\(report.overall.recordString) · Solid sample"
+        case .low: sampleNote = String(localized: "\(report.overall.recordString) · Small sample")
+        case .moderate: sampleNote = String(localized: "\(report.overall.recordString) · Medium sample")
+        case .high: sampleNote = String(localized: "\(report.overall.recordString) · Solid sample")
         }
 
         let orderEdgeValue: String
@@ -52,21 +59,21 @@ struct MatchPerformanceSection: View {
         if report.goingFirst.total > 0 && report.goingSecond.total > 0 {
             let delta = report.goingFirst.winRate - report.goingSecond.winRate
             if abs(delta) < 0.03 {
-                orderEdgeValue = "Even"
-                orderEdgeSub = "1st \(report.goingFirst.winRate.percentFormatted) vs 2nd \(report.goingSecond.winRate.percentFormatted)"
+                orderEdgeValue = String(localized: "Even")
+                orderEdgeSub = String(localized: "1st \(report.goingFirst.winRate.percentFormatted) vs 2nd \(report.goingSecond.winRate.percentFormatted)")
                 orderEdgeTint = .primary
             } else if delta > 0 {
-                orderEdgeValue = "1st +\(Int((delta * 100).rounded())) pp"
+                orderEdgeValue = String(localized: "1st +\(Int((delta * 100).rounded())) pp")
                 orderEdgeSub = "\(report.goingFirst.recordString) vs \(report.goingSecond.recordString)"
                 orderEdgeTint = lowOrderSample ? .secondary : .blue
             } else {
-                orderEdgeValue = "2nd +\(Int((-delta * 100).rounded())) pp"
+                orderEdgeValue = String(localized: "2nd +\(Int((-delta * 100).rounded())) pp")
                 orderEdgeSub = "\(report.goingSecond.recordString) vs \(report.goingFirst.recordString)"
                 orderEdgeTint = lowOrderSample ? .secondary : .teal
             }
         } else {
             orderEdgeValue = "—"
-            orderEdgeSub = "Need 1st & 2nd games"
+            orderEdgeSub = String(localized: "Need 1st & 2nd games")
             orderEdgeTint = .secondary
         }
 
@@ -97,14 +104,14 @@ struct MatchPerformanceSection: View {
                 StatMetricTile(
                     title: "True Win Rate",
                     value: "\(bounds.lower.percentFormatted)–\(bounds.upper.percentFormatted)",
-                    subtitle: "Expected range for \(report.overall.total) games",
+                    subtitle: String(localized: "Expected range for \(report.overall.total) games"),
                     tint: .secondary
                 )
             } else {
                 StatMetricTile(
                     title: "Kept Hand Win Rate",
                     value: report.keptHand.total > 0 ? report.keptHand.winRate.percentFormatted : "—",
-                    subtitle: report.keptHand.total > 0 ? report.keptHand.recordString : "Log more games",
+                    subtitle: report.keptHand.total > 0 ? report.keptHand.recordString : String(localized: "Log more games"),
                     tint: report.keptHand.total >= 5 && report.keptHand.winRate >= 0.5 ? .green : .secondary
                 )
             }
@@ -112,9 +119,9 @@ struct MatchPerformanceSection: View {
     }
 
     private var streakLabel: String {
-        if report.currentStreak > 0 { return "W\(report.currentStreak) streak" }
-        if report.currentStreak < 0 { return "L\(abs(report.currentStreak)) streak" }
-        return "Even"
+        if report.currentStreak > 0 { return String(localized: "W\(report.currentStreak) streak") }
+        if report.currentStreak < 0 { return String(localized: "L\(abs(report.currentStreak)) streak") }
+        return String(localized: "Even")
     }
 
     private var deckLeaderboardCard: some View {
@@ -322,7 +329,7 @@ struct MatchPerformanceSection: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private func splitGridRow(label: String, split: RecordSplit, tint: Color) -> some View {
+    private func splitGridRow(label: LocalizedStringKey, split: RecordSplit, tint: Color) -> some View {
         GridRow {
             Text(label)
                 .font(.caption.weight(.medium))
@@ -345,7 +352,7 @@ struct MatchPerformanceSection: View {
                 Spacer()
                 Picker("Group", selection: $matchupGrouping) {
                     ForEach(MatchupGrouping.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
+                        Text(mode.localizedName).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -403,7 +410,7 @@ struct MatchPerformanceSection: View {
     }
 
     private func gameCountPill(_ count: Int) -> some View {
-        Text("\(count) \(count == 1 ? "game" : "games")")
+        Text(count == 1 ? String(localized: "1 game") : String(localized: "\(count) games"))
             .font(.caption2.weight(.semibold).monospacedDigit())
             .padding(.horizontal, 6)
             .padding(.vertical, 2)

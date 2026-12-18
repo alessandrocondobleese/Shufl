@@ -445,7 +445,7 @@ struct HandSimulatorView: View {
                 keptHand: choice == .keep,
                 source: .quizMatch,
                 features: currentHandFeatures,
-                note: "Added to Your Model (\(choice.rawValue))"
+                note: String(localized: "Added to Your Model (\(choice.localizedName))")
             )
         }
         hapticCount += 1
@@ -748,11 +748,11 @@ struct HandSimulatorView: View {
                                     keptHand: choice == .keep,
                                     source: .playerStyle,
                                     features: currentHandFeatures,
-                                    note: "Taught Your Model: \(choice.rawValue)"
+                                    note: String(localized: "Taught Your Model: \(choice.localizedName)")
                                 )
                                 hapticCount += 1
                             } label: {
-                                Label("Teach Your Model: \(choice.rawValue)", systemImage: "person.badge.plus")
+                                Label("Teach Your Model: \(choice.localizedName)", systemImage: "person.badge.plus")
                                     .font(.caption.weight(.bold))
                                     .frame(maxWidth: .infinity)
                             }
@@ -842,7 +842,7 @@ struct HandSimulatorView: View {
             }
 
             Label(
-                evaluation.isPostMulligan ? "Final Hand" : evaluation.verdict.rawValue,
+                evaluation.isPostMulligan ? String(localized: "Final Hand") : evaluation.verdict.localizedName,
                 systemImage: evaluation.isPostMulligan ? "checkmark.seal.fill" : icon(for: evaluation.verdict)
             )
             .font(.caption.weight(.bold))
@@ -906,7 +906,7 @@ struct HandSimulatorView: View {
                         .foregroundStyle(.white)
                         .background(myTint, in: Capsule())
                     } else {
-                        Label(pred.verdict.rawValue, systemImage: icon(for: pred.verdict))
+                        Label(pred.verdict.localizedName, systemImage: icon(for: pred.verdict))
                             .font(.caption.weight(.bold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
@@ -924,7 +924,7 @@ struct HandSimulatorView: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.85)
                         } else {
-                            Text("\(model.scope.rawValue) · \(model.sampleCount) hands")
+                            Text("\(model.scope.localizedLabel) · \(model.sampleCount) hands")
                                 .lineLimit(1)
                         }
                     }
@@ -1029,7 +1029,7 @@ struct HandSimulatorView: View {
                 case .ready(let model):
                     VStack(alignment: .leading, spacing: 4) {
                         CardBadgePill(
-                            label: model.scope == .thisDeck ? "This Deck Model" : "Global Style Fallback",
+                            label: model.scope == .thisDeck ? String(localized: "This Deck Model") : String(localized: "Global Style Fallback"),
                             tint: model.scope == .thisDeck ? .purple : .indigo
                         )
                         Text("\(model.keepCount) Keeps · \(model.mulliganCount) Mulligans · \(model.looAccuracy.percentFormatted) LOO match")
@@ -1042,8 +1042,8 @@ struct HandSimulatorView: View {
                         let deckNeedsBalance = model.deckSampleCount >= PersonalMulliganTrainer.minimumSamples
                             && (model.deckKeepCount < PersonalMulliganTrainer.minimumPerClass || model.deckMulliganCount < PersonalMulliganTrainer.minimumPerClass)
                         let fallbackMessage: String = deckNeedsBalance
-                            ? "Using your global style until this deck has at least \(PersonalMulliganTrainer.minimumPerClass) Keeps and \(PersonalMulliganTrainer.minimumPerClass) Mulligans (currently \(model.deckKeepCount) Keep, \(model.deckMulliganCount) Mulligan)."
-                            : "Using your global style across decks until this deck reaches \(PersonalMulliganTrainer.minimumSamples) hands (\(remainingForDeck) more needed)."
+                            ? String(localized: "Using your global style until this deck has at least \(PersonalMulliganTrainer.minimumPerClass) Keeps and \(PersonalMulliganTrainer.minimumPerClass) Mulligans (currently \(model.deckKeepCount) Keep, \(model.deckMulliganCount) Mulligan).")
+                            : String(localized: "Using your global style across decks until this deck reaches \(PersonalMulliganTrainer.minimumSamples) hands (\(remainingForDeck) more needed).")
                         Text(fallbackMessage)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -1082,7 +1082,9 @@ struct HandSimulatorView: View {
                     let remaining = max(0, needed - global)
                     Text(
                         remaining > 0
-                            ? "Log \(remaining) more hand\(remaining == 1 ? "" : "s") in Quiz Mode to unlock Your Model (currently \(keeps) Keeps, \(mulls) Mulligans)."
+                            ? (remaining == 1
+                                ? "Log 1 more hand in Quiz Mode to unlock Your Model (currently \(keeps) Keeps, \(mulls) Mulligans)."
+                                : "Log \(remaining) more hands in Quiz Mode to unlock Your Model (currently \(keeps) Keeps, \(mulls) Mulligans).")
                             : "Almost ready — Your Model needs at least \(minPerClass) Keeps and \(minPerClass) Mulligans to learn both sides (currently \(keeps) Keeps, \(mulls) Mulligans)."
                     )
                     .font(.caption2)
@@ -1129,11 +1131,11 @@ struct HandSimulatorView: View {
         let signedDelta = delta > 0 ? "+\(delta)" : "\(delta)"
 
         let outcomeTag: (label: String, tint: Color, icon: String) = {
-            if delta >= 15 { return ("Much Better", .green, "arrow.up.circle.fill") }
-            if delta >= 4 { return ("Better", .green, "arrow.up.right.circle.fill") }
-            if delta <= -15 { return ("Much Worse", .red, "arrow.down.circle.fill") }
-            if delta <= -4 { return ("Worse", .orange, "arrow.down.right.circle.fill") }
-            return ("About Even", .secondary, "equal.circle.fill")
+            if delta >= 15 { return (String(localized: "Much Better"), .green, "arrow.up.circle.fill") }
+            if delta >= 4 { return (String(localized: "Better"), .green, "arrow.up.right.circle.fill") }
+            if delta <= -15 { return (String(localized: "Much Worse"), .red, "arrow.down.circle.fill") }
+            if delta <= -4 { return (String(localized: "Worse"), .orange, "arrow.down.right.circle.fill") }
+            return (String(localized: "About Even"), .secondary, "equal.circle.fill")
         }()
 
         let advisorPreferredKeep = before.verdict == .strongKeep || before.verdict == .keep
@@ -1142,24 +1144,27 @@ struct HandSimulatorView: View {
         let commentary: String = {
             let prefix: String
             if let choice = userQuizChoice {
-                prefix = "You called \(choice.rawValue) · Shufl said \(before.verdict.rawValue). "
+                prefix = String(localized: "You called \(choice.localizedName) · Shufl said \(before.verdict.localizedName). ")
             } else {
-                prefix = "Shufl said \(before.verdict.rawValue). "
+                prefix = String(localized: "Shufl said \(before.verdict.localizedName). ")
             }
 
             if advisorPreferredKeep && delta <= -4 {
-                return "\(prefix)Redraw dropped \(abs(delta)) pts — keeping the opening 5 was stronger."
+                return prefix + String(localized: "Redraw dropped \(abs(delta)) pts — keeping the opening 5 was stronger.")
             }
             if advisorPreferredKeep && delta >= 4 {
-                return "\(prefix)Redraw spiked +\(delta) pts! Lucky high-roll (only \(before.chanceToImprove.percentFormatted) of redraws beat your original hand)."
+                return prefix + String(localized: "Redraw spiked +\(delta) pts! Lucky high-roll (only \(before.chanceToImprove.percentFormatted) of redraws beat your original hand).")
             }
             if advisorPreferredMull && delta >= 4 {
-                return "\(prefix)Mulligan paid off (+\(delta) pts) — the right call both mathematically and in practice."
+                return prefix + String(localized: "Mulligan paid off (+\(delta) pts) — the right call both mathematically and in practice.")
             }
             if advisorPreferredMull && delta <= -4 {
-                return "\(prefix)Unlucky redraw (\(signedDelta) pts) — still the right mulligan long-term (\(before.chanceToImprove.percentFormatted) chance to improve)."
+                return prefix + String(localized: "Unlucky redraw (\(signedDelta) pts) — still the right mulligan long-term (\(before.chanceToImprove.percentFormatted) chance to improve).")
             }
-            return "\(prefix)New hand landed \(delta == 0 ? "at the exact same score" : "\(signedDelta) pts from your original 5")."
+            if delta == 0 {
+                return prefix + String(localized: "New hand landed at the exact same score.")
+            }
+            return prefix + String(localized: "New hand landed \(signedDelta) pts from your original 5.")
         }()
 
         return VStack(alignment: .leading, spacing: 8) {
@@ -1247,15 +1252,15 @@ struct HandSimulatorView: View {
         let symbol: String
         switch outcome {
         case .exactMatch:
-            title = "Spot On! You chose \(choice.rawValue)"
+            title = String(localized: "Spot On! You chose \(choice.localizedName)")
             tintColor = .green
             symbol = "checkmark.seal.fill"
         case .closeCallGood:
-            title = "Close Call — \(choice.rawValue) works too"
+            title = String(localized: "Close Call — \(choice.localizedName) works too")
             tintColor = .orange
             symbol = "scale.3d"
         case .mismatch:
-            title = "You called \(choice.rawValue) · Shufl prefers \(evaluation.verdict.rawValue)"
+            title = String(localized: "You called \(choice.localizedName) · Shufl prefers \(evaluation.verdict.localizedName)")
             tintColor = .indigo
             symbol = "arrow.left.arrow.right.circle.fill"
         }
@@ -1290,10 +1295,10 @@ struct HandSimulatorView: View {
     private func rankBadgeText(percentile: Double) -> String? {
         let topPct = max(1, min(99, Int(((1.0 - percentile) * 100).rounded())))
         if percentile >= 0.5 {
-            return "Top \(topPct)% of deck hands"
+            return String(localized: "Top \(topPct)% of deck hands")
         } else {
             let bottomPct = max(1, min(99, Int((percentile * 100).rounded())))
-            return "Bottom \(bottomPct)% of deck hands"
+            return String(localized: "Bottom \(bottomPct)% of deck hands")
         }
     }
 
@@ -1302,7 +1307,7 @@ struct HandSimulatorView: View {
     private var statusSummaryStrip: some View {
         let turnTitle: String = {
             if simulator.turnNumber == 0 {
-                return simulator.goingFirst ? "Opening" : "Opening (EX)"
+                return simulator.goingFirst ? String(localized: "Opening") : String(localized: "Opening (EX)")
             }
             return "T\(simulator.turnNumber)·Lv.\(simulator.simulatedEffectiveLevel)"
         }()
@@ -1310,14 +1315,14 @@ struct HandSimulatorView: View {
         let turnSubtitle: String = {
             let stateWord: String
             if simulator.hasMulliganed {
-                stateWord = "Mulliganed"
+                stateWord = String(localized: "Mulliganed")
             } else if simulator.turnNumber == 0 {
-                stateWord = "Opening"
+                stateWord = String(localized: "Opening")
             } else {
-                stateWord = "Kept"
+                stateWord = String(localized: "Kept")
             }
             let exStr = simulator.hasSimulatedEXResource ? "+EX" : ""
-            return "\(stateWord) · \(simulator.simulatedResources) Res\(exStr)"
+            return String(localized: "\(stateWord) · \(simulator.simulatedResources) Res\(exStr)")
         }()
 
         return VStack(spacing: 8) {
@@ -1330,14 +1335,14 @@ struct HandSimulatorView: View {
                 StatMetricTile(
                     title: "Hand",
                     value: "\(simulator.hand.count)",
-                    subtitle: "\(simulator.library.count) in deck"
+                    subtitle: String(localized: "\(simulator.library.count) in deck")
                 )
                 StatMetricTile(
                     title: "Shields",
                     value: "\(simulator.shields.count)",
                     subtitle: simulator.revealShields
-                        ? "\(simulator.shieldBurstCount) Burst"
-                        : "~\(String(format: "%.1f", simulator.estimatedHiddenShieldBursts)) Burst est.",
+                        ? String(localized: "\(simulator.shieldBurstCount) Burst")
+                        : String(localized: "~\(String(format: "%.1f", simulator.estimatedHiddenShieldBursts)) Burst est."),
                     tint: simulator.revealShields && simulator.shieldBurstCount > 0 ? .pink : .primary
                 )
             }
@@ -1586,17 +1591,21 @@ struct HandSimulatorView: View {
     private var remainingOddsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Next Draw Chances (\(simulator.remainingOddsPoolCount) \(simulator.revealShields ? "in deck" : "unseen"))")
-                    .font(.headline)
+                Text(
+                    simulator.revealShields
+                        ? "Next Draw Chances (\(simulator.remainingOddsPoolCount) in deck)"
+                        : "Next Draw Chances (\(simulator.remainingOddsPoolCount) unseen)"
+                )
+                .font(.headline)
                 Spacer()
             }
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 95), spacing: 8)], spacing: 8) {
                 ForEach(simulator.remainingCategoryOdds) { item in
                     StatMetricTile(
-                        title: item.label,
+                        title: LocalizedStringKey(item.label),
                         value: item.nextDrawProbability.precisePercentFormatted,
-                        subtitle: "\(item.remainingCopies) left"
+                        subtitle: String(localized: "\(item.remainingCopies) left")
                     )
                 }
             }

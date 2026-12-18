@@ -204,15 +204,15 @@ struct AnalyticsTempoTab: View {
             let t2Edge2nd = secondT2U - firstT2U
             let linkEdge2nd = deckHasLinks ? (secondLink - firstLink) : 0
             if brickEdge2nd >= 0.04 || (t2Edge2nd >= 0.08 && brickEdge2nd >= 0) || linkEdge2nd >= 0.08 {
-                return "EX Resource gives a smoother early curve and faster pressure Going 2nd."
+                return String(localized: "EX Resource gives a smoother early curve and faster pressure Going 2nd.")
             }
             if brickEdge2nd <= -0.03 || (firstT1 >= 0.45 && firstT2U >= secondT2U - 0.03) {
-                return "Extra card draw gives a stronger start Going 1st."
+                return String(localized: "Extra card draw gives a stronger start Going 1st.")
             }
-            return "Balanced curve — choose Going 1st or 2nd based on the matchup."
+            return String(localized: "Balanced curve — choose Going 1st or 2nd based on the matchup.")
         }()
 
-        let goalShort = mulliganStrategy == .none ? "T2 play" : mulliganStrategy.shortName
+        let goalShort = mulliganStrategy == .none ? String(localized: "T2 play") : mulliganStrategy.shortName
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -252,28 +252,28 @@ struct AnalyticsTempoTab: View {
     private func openingHandHealthCard(_ sim: MonteCarloReport) -> some View {
         let playableStartRate = max(0, min(1, 1.0 - sim.postMulliganBrickRate))
         let verdict: (label: String, tint: Color) = {
-            if sim.postMulliganBrickRate <= 0.08 { return ("Very Consistent", .green) }
-            if sim.postMulliganBrickRate <= 0.16 { return ("Moderate Risk", .orange) }
-            return ("Slow-Start Risk", .red)
+            if sim.postMulliganBrickRate <= 0.08 { return (String(localized: "Very Consistent"), .green) }
+            if sim.postMulliganBrickRate <= 0.16 { return (String(localized: "Moderate Risk"), .orange) }
+            return (String(localized: "Slow-Start Risk"), .red)
         }()
 
         let mulliganFrequency: String = {
-            if sim.mulliganTriggerRate < 0.01 { return "Almost never" }
+            if sim.mulliganTriggerRate < 0.01 { return String(localized: "Almost never") }
             let oneIn = max(1, Int((1.0 / sim.mulliganTriggerRate).rounded()))
-            return "About 1 in \(oneIn) games"
+            return String(localized: "About 1 in \(oneIn) games")
         }()
 
         let headlineText: String = {
             if sim.mulliganStrategy == .none {
-                return "\(playableStartRate.percentFormatted) of your opening hands have a play by Turn 2 (no mulligan)."
+                return String(localized: "\(playableStartRate.percentFormatted) of your opening hands have a play by Turn 2 (no mulligan).")
             }
-            return "\(playableStartRate.percentFormatted) of your games hit \"\(sim.mulliganStrategy.displayName)\" after mulliganing."
+            return String(localized: "\(playableStartRate.percentFormatted) of your games hit \"\(sim.mulliganStrategy.displayName)\" after mulliganing.")
         }()
 
-        let missedTitle = sim.mulliganStrategy == .none ? "Slow Opening Hands" : "Missed Goal Hands"
+        let missedTitle: LocalizedStringKey = sim.mulliganStrategy == .none ? "Slow Opening Hands" : "Missed Goal Hands"
         let missedSub = sim.mulliganStrategy == .none
-            ? "No Turn 2 play in opening 5"
-            : "Was \(sim.rawBrickRate.precisePercentFormatted) before mulligan"
+            ? String(localized: "No Turn 2 play in opening 5")
+            : String(localized: "Was \(sim.rawBrickRate.precisePercentFormatted) before mulligan")
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center) {
@@ -356,8 +356,8 @@ struct AnalyticsTempoTab: View {
                 ForEach(sim.turns) { row in
                     let barTint: Color = row.anyPlayableRate >= 0.85 ? .green : (row.anyPlayableRate >= 0.65 ? .blue : .orange)
                     let levelTag = goingFirst
-                        ? "Lv.\(row.effectiveLevel) · \(row.cardsSeen) cards"
-                        : "Up to Lv.\(row.effectiveLevel) · \(row.cardsSeen) cards"
+                        ? String(localized: "Lv.\(row.effectiveLevel) · \(row.cardsSeen) cards")
+                        : String(localized: "Up to Lv.\(row.effectiveLevel) · \(row.cardsSeen) cards")
 
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(alignment: .firstTextBaseline) {
@@ -447,7 +447,7 @@ struct AnalyticsTempoTab: View {
                         }
                     } label: {
                         CompactMenuButtonLabel(
-                            title: selectedCut.map { "\($0.card.name) (Lv.\($0.card.level))" } ?? "Choose card",
+                            title: selectedCut.map { "\($0.card.name) (Lv.\($0.card.level))" } ?? String(localized: "Choose card"),
                             tint: .red
                         )
                     }
@@ -463,7 +463,7 @@ struct AnalyticsTempoTab: View {
                         showingAddCardPicker = true
                     } label: {
                         CompactMenuButtonLabel(
-                            title: selectedAdd.map { "\($0.name) (Lv.\($0.level))" } ?? "Search card...",
+                            title: selectedAdd.map { "\($0.name) (Lv.\($0.level))" } ?? String(localized: "Search card..."),
                             tint: .green
                         )
                     }
@@ -471,8 +471,12 @@ struct AnalyticsTempoTab: View {
                 }
 
                 let maxSwappable = max(1, min(4, selectedCut?.count ?? 4))
-                Stepper("Swap \(swapCount) cop\(swapCount == 1 ? "y" : "ies")", value: $swapCount, in: 1...maxSwappable)
-                    .font(.subheadline)
+                Stepper(
+                    swapCount == 1 ? String(localized: "Swap 1 copy") : String(localized: "Swap \(swapCount) copies"),
+                    value: $swapCount,
+                    in: 1...maxSwappable
+                )
+                .font(.subheadline)
 
                 Button {
                     runWhatIfSwap()
@@ -554,7 +558,7 @@ struct AnalyticsTempoTab: View {
     }
 
     private func deltaTile(
-        title: String,
+        title: LocalizedStringKey,
         before: Double,
         after: Double,
         sig: PairedSwapSignificance?,
@@ -565,7 +569,7 @@ struct AnalyticsTempoTab: View {
         let improved = isStatSig && (lowerIsBetter ? (delta < -0.002) : (delta > 0.002))
         let worsened = isStatSig && (lowerIsBetter ? (delta > 0.002) : (delta < -0.002))
         let tint: Color = improved ? .green : (worsened ? .red : .secondary)
-        let verdict = improved ? "Better" : (worsened ? "Worse" : "No change")
+        let verdict = improved ? String(localized: "Better") : (worsened ? String(localized: "Worse") : String(localized: "No change"))
         let subtitle = "\(before.precisePercentFormatted) → \(after.precisePercentFormatted)\n\(delta.ppDeltaFormatted) · \(verdict)"
         return StatMetricTile(
             title: title,
@@ -612,7 +616,7 @@ struct AnalyticsTempoTab: View {
         let actuallySwapped = swap.swapCount - remainingToCut
         if actuallySwapped > 0 {
             deck.addCard(swap.addCard, quantity: actuallySwapped, section: .main, in: modelContext)
-            appliedSwapConfirmation = "Swapped –\(actuallySwapped)× \(swap.cutCard.name) → +\(actuallySwapped)× \(swap.addCard.name)"
+            appliedSwapConfirmation = String(localized: "Swapped –\(actuallySwapped)× \(swap.cutCard.name) → +\(actuallySwapped)× \(swap.addCard.name)")
         }
         whatIfReport = nil
     }

@@ -99,7 +99,11 @@ struct MatchesHubView: View {
                             ContentUnavailableView {
                                 Label("Only Irregular Games in View", systemImage: "exclamationmark.shield")
                             } description: {
-                                Text("All \(irregularCountInScope) match\(irregularCountInScope == 1 ? "" : "es") in this filter are flagged as irregular and excluded from stats.")
+                                Text(
+    irregularCountInScope == 1
+        ? "The 1 match in this filter is flagged as irregular and excluded from stats."
+        : "All \(irregularCountInScope) matches in this filter are flagged as irregular and excluded from stats."
+)
                             } actions: {
                                 Button("Include Irregular Games") {
                                     includeIrregularGames = true
@@ -151,7 +155,7 @@ struct MatchesHubView: View {
             Button("Cancel", role: .cancel) {}
             Button("Create & Log Match") {
                 let trimmed = quickDeckName.trimmingCharacters(in: .whitespacesAndNewlines)
-                let newDeck = Deck(name: trimmed.isEmpty ? "My Gundam Deck" : trimmed)
+                let newDeck = Deck(name: trimmed.isEmpty ? String(localized: "My Gundam Deck") : trimmed)
                 modelContext.insert(newDeck)
                 selectedDeckID = newDeck.id
                 showingLogMatch = true
@@ -190,7 +194,7 @@ struct MatchesHubView: View {
                         Button(deck.name) { selectedDeckID = deck.id }
                     }
                 } label: {
-                    let label = decks.first(where: { $0.id == selectedDeckID })?.name ?? "All Decks"
+                    let label = decks.first(where: { $0.id == selectedDeckID })?.name ?? String(localized: "All Decks")
                     Label(label, systemImage: "square.stack.3d.up")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
@@ -209,7 +213,7 @@ struct MatchesHubView: View {
                         }
                     }
                 } label: {
-                    let label = selectedContext?.displayName ?? "All Settings"
+                    let label = selectedContext?.displayName ?? String(localized: "All Settings")
                     Label(label, systemImage: "trophy")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
@@ -219,10 +223,10 @@ struct MatchesHubView: View {
 
                 Menu {
                     ForEach(MatchTimeWindow.allCases) { window in
-                        Button(window.rawValue) { timeWindow = window }
+                        Button(window.localizedName) { timeWindow = window }
                     }
                 } label: {
-                    Label(timeWindow.rawValue, systemImage: "calendar")
+                    Label(timeWindow.localizedName, systemImage: "calendar")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
@@ -270,7 +274,7 @@ struct MatchesHubView: View {
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                 HStack(spacing: 4) {
-                                    Text("\(split.total) round\(split.total == 1 ? "" : "s")")
+                                    Text(split.total == 1 ? "1 round" : "\(split.total) rounds")
                                         .font(.caption2.monospacedDigit())
                                         .foregroundStyle(.secondary)
                                     Spacer(minLength: 2)
@@ -371,10 +375,10 @@ struct DeckMatchesTabView: View {
                         HStack(spacing: 8) {
                             Menu {
                                 ForEach(MatchTimeWindow.allCases) { window in
-                                    Button(window.rawValue) { timeWindow = window }
+                                    Button(window.localizedName) { timeWindow = window }
                                 }
                             } label: {
-                                Label(timeWindow.rawValue, systemImage: "calendar")
+                                Label(timeWindow.localizedName, systemImage: "calendar")
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 6)
@@ -382,7 +386,7 @@ struct DeckMatchesTabView: View {
                             }
 
                             if availableVersions.count > 1 {
-                                versionChip(label: "All Versions", version: nil)
+                                versionChip(label: String(localized: "All Versions"), version: nil)
                                 ForEach(availableVersions, id: \.self) { version in
                                     versionChip(label: "v\(version)", version: version)
                                 }
@@ -406,7 +410,11 @@ struct DeckMatchesTabView: View {
                         ContentUnavailableView {
                             Label("Only Irregular Games in View", systemImage: "exclamationmark.shield")
                         } description: {
-                            Text("All \(irregularCountInScope) match\(irregularCountInScope == 1 ? "" : "es") in this filter are flagged as irregular and excluded from stats.")
+                            Text(
+    irregularCountInScope == 1
+        ? "The 1 match in this filter is flagged as irregular and excluded from stats."
+        : "All \(irregularCountInScope) matches in this filter are flagged as irregular and excluded from stats."
+)
                         } actions: {
                             Button("Include Irregular Games") {
                                 includeIrregularGames = true
@@ -590,9 +598,11 @@ struct IrregularGamesNoticeBar: View {
             Image(systemName: "exclamationmark.shield.fill")
                 .font(.caption)
                 .foregroundStyle(.orange)
-            Text(includeIrregular
-                 ? "Including \(count) irregular game\(count == 1 ? "" : "s") in stats"
-                 : "\(count) irregular game\(count == 1 ? "" : "s") excluded from stats")
+            Text(
+                includeIrregular
+                    ? (count == 1 ? "Including 1 irregular game in stats" : "Including \(count) irregular games in stats")
+                    : (count == 1 ? "1 irregular game excluded from stats" : "\(count) irregular games excluded from stats")
+            )
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(2)

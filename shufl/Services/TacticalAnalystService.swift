@@ -94,10 +94,14 @@ nonisolated enum TacticalAnalystService {
             )
 
             do {
+                let isSpanish = Locale.current.language.languageCode?.identifier == "es"
+                let languageDirective = isSpanish
+                    ? "Write EVERY field in clear, natural neutral Latin American Spanish (using 'tú') for Gundam TCG players. Keep official English game terms (Unit, Pilot, Command, Base, Resource, EX Resource, EX Base, Link, Link Unit, Burst, Mulligan, Keep, Blocker, Breach, Repair, Suppression, Support, First Strike, High-Maneuver, AP, HP, Lv.), and ALWAYS translate interface terms consistently: Escudos (never Shields), Mazo (except Main Deck), Costo (never Coste), Turno."
+                    : "Write in simple, plain, everyday player English—avoid academic or statistical jargon."
                 let session = LanguageModelSession(
                     instructions: """
                     You are a helpful Gundam TCG deck coach inside Shufl.
-                    Write in simple, plain, everyday player English—avoid academic or statistical jargon.
+                    \(languageDirective)
                     Use ONLY the exact numbers provided in the deck stats below. Never invent cards or numbers.
                     Keep every bullet short and easy to scan in seconds.
                     Remember official Gundam TCG rules: Going 1st draws on Turn 1 (+1 card seen at each Level); Going 2nd starts with 1 EX Resource (+1 Level & Cost once early).
@@ -115,7 +119,18 @@ nonisolated enum TacticalAnalystService {
                 let cleanMatchup: String? = {
                     guard (matches?.overall.total ?? 0) >= 3, !rawMatchup.isEmpty else { return nil }
                     let lower = rawMatchup.lowercased()
-                    if lower == "none" || lower == "none." || lower.contains("no match history") || lower.contains("fewer than 3") {
+                    if lower == "none"
+                        || lower == "none."
+                        || lower == "ninguno"
+                        || lower == "ninguno."
+                        || lower == "ninguna"
+                        || lower == "ninguna."
+                        || lower.contains("no match history")
+                        || lower.contains("fewer than 3")
+                        || lower.contains("sin historial")
+                        || lower.contains("no hay historial")
+                        || lower.contains("menos de 3")
+                    {
                         return nil
                     }
                     return rawMatchup
@@ -134,8 +149,16 @@ nonisolated enum TacticalAnalystService {
                                 || lower.contains("no missing link")
                                 || lower.contains("no orphan")
                                 || lower.contains("no major weakness")
+                                || lower.contains("sin debilidades")
+                                || lower.contains("no hay debilidades")
+                                || lower.contains("ninguna debilidad")
+                                || lower.contains("sin huérfanas")
                                 || lower == "none"
                                 || lower == "none."
+                                || lower == "ninguno"
+                                || lower == "ninguno."
+                                || lower == "ninguna"
+                                || lower == "ninguna."
                             {
                                 return false
                             }
@@ -321,99 +344,115 @@ nonisolated enum TacticalAnalystService {
         matches: MatchAnalyticsReport?
     ) -> TacticalDeckBriefing {
         let colorText = analytics.colorBreakdown
-            .compactMap { $0.color?.rawValue }
+            .compactMap { $0.color?.localizedName }
             .prefix(2)
             .joined(separator: "/")
 
         let unitShare = analytics.mainDeckCount > 0 ? Double(analytics.unitCount) / Double(analytics.mainDeckCount) : 0
         let speedLabel: String
         if analytics.averageLevel <= 3.1 && unitShare >= 0.48 {
-            speedLabel = "fast early-game"
+            speedLabel = String(localized: "fast early-game")
         } else if analytics.averageLevel <= 4.0 {
-            speedLabel = "balanced midrange"
+            speedLabel = String(localized: "balanced midrange")
         } else {
-            speedLabel = "late-game"
+            speedLabel = String(localized: "late-game")
         }
 
-        let summary = "\(deckName) is a \(colorText.isEmpty ? "colorless" : colorText) \(speedLabel) deck (Avg Lv.\(String(format: "%.1f", analytics.averageLevel)), Avg Cost \(String(format: "%.1f", analytics.averageCost))) with \(analytics.unitCombatStats.unitCount) Units and \(analytics.linkSynergy.totalLinkPairCount) Link pairs."
+        let colorLabel = colorText.isEmpty ? String(localized: "colorless") : colorText
+        let avgLvStr = String(format: "%.1f", analytics.averageLevel)
+        let avgCostStr = String(format: "%.1f", analytics.averageCost)
+        let summary = String(localized: "\(deckName) is a \(colorLabel) \(speedLabel) deck (Avg Lv.\(avgLvStr), Avg Cost \(avgCostStr)) with \(analytics.unitCombatStats.unitCount) Units and \(analytics.linkSynergy.totalLinkPairCount) Link pairs.")
 
         // Strengths
         var strengths: [String] = []
         let t2First = tempoFirst.turnMetrics(2)?.anyPlayableRate ?? 0
         let t2Second = tempoSecond.turnMetrics(2)?.anyPlayableRate ?? 0
         if t2Second >= 0.85 || t2First >= 0.80 {
-            strengths.append(String(format: "Consistent early game: %.0f%% chance of a Turn 2 play going 1st, %.0f%% going 2nd.", t2First * 100, t2Second * 100))
+            let p1 = Int((t2First * 100).rounded())
+            let p2 = Int((t2Second * 100).rounded())
+            strengths.append(String(localized: "Consistent early game: \(p1)% chance of a Turn 2 play going 1st, \(p2)% going 2nd."))
         }
         if analytics.linkSynergy.totalLinkedUnitCopies > 0 && analytics.linkSynergy.coverageRatio >= 0.85 {
-            strengths.append("Reliable Links: \(analytics.linkSynergy.coveredLinkedUnitCopies) of \(analytics.linkSynergy.totalLinkedUnitCopies) Link Units have matching Pilots (\(analytics.linkSynergy.totalLinkPairCount) pairs).")
+            strengths.append(String(localized: "Reliable Links: \(analytics.linkSynergy.coveredLinkedUnitCopies) of \(analytics.linkSynergy.totalLinkedUnitCopies) Link Units have matching Pilots (\(analytics.linkSynergy.totalLinkPairCount) pairs)."))
         }
         if analytics.burstOdds.atLeastOne >= 0.75 {
-            strengths.append(String(format: "Strong Shields: %d Burst cards give a %.0f%% chance of at least 1 Burst in your 6 Shields.", analytics.burstOdds.burstCount, analytics.burstOdds.atLeastOne * 100))
+            let pBurst = Int((analytics.burstOdds.atLeastOne * 100).rounded())
+            strengths.append(String(localized: "Strong Shields: \(analytics.burstOdds.burstCount) Burst cards give a \(pBurst)% chance of at least 1 Burst in your 6 Shields."))
         }
         if synergy.deckOverallEfficiency > synergy.formatOverallEfficiency + 0.15 {
-            strengths.append(String(format: "Above-average Unit stats: %.1f stats per Cost vs %.1f format average.", synergy.deckOverallEfficiency, synergy.formatOverallEfficiency))
+            let dEff = String(format: "%.1f", synergy.deckOverallEfficiency)
+            let fEff = String(format: "%.1f", synergy.formatOverallEfficiency)
+            strengths.append(String(localized: "Above-average Unit stats: \(dEff) stats per Cost vs \(fEff) format average."))
         }
         if strengths.isEmpty {
             if tempoFirst.rawBrickRate > tempoFirst.postMulliganBrickRate + 0.01 {
-                strengths.append(String(format: "Mulliganing helps noticeably, cutting dead opening hands from %.0f%% down to %.0f%%.", tempoFirst.rawBrickRate * 100, tempoFirst.postMulliganBrickRate * 100))
+                let rawP = Int((tempoFirst.rawBrickRate * 100).rounded())
+                let postP = Int((tempoFirst.postMulliganBrickRate * 100).rounded())
+                strengths.append(String(localized: "Mulliganing helps noticeably, cutting dead opening hands from \(rawP)% down to \(postP)%."))
             } else {
-                strengths.append("Balanced curve profile across \(analytics.unitCount) Units and \(analytics.totalCommandSlotCount) Commands.")
+                strengths.append(String(localized: "Balanced curve profile across \(analytics.unitCount) Units and \(analytics.totalCommandSlotCount) Commands."))
             }
         }
 
         // Watch Out (only genuine weaknesses — empty if everything looks healthy)
         var bottlenecks: [String] = []
         if analytics.mainDeckCount != 50 {
-            bottlenecks.append("Main Deck currently has \(analytics.mainDeckCount)/50 cards.")
+            bottlenecks.append(String(localized: "Main Deck currently has \(analytics.mainDeckCount)/50 cards."))
         }
         if analytics.colorBreakdown.filter({ $0.color != nil }).count > 2 {
-            bottlenecks.append("Deck uses more than 2 colors (not tournament legal).")
+            bottlenecks.append(String(localized: "Deck uses more than 2 colors (not tournament legal)."))
         }
         if tempoFirst.postMulliganBrickRate >= 0.12 {
-            bottlenecks.append(String(format: "Slow starts going 1st: %.0f%% of hands still have no Turn 2 play even after a mulligan.", tempoFirst.postMulliganBrickRate * 100))
+            let pBrick = Int((tempoFirst.postMulliganBrickRate * 100).rounded())
+            bottlenecks.append(String(localized: "Slow starts going 1st: \(pBrick)% of hands still have no Turn 2 play even after a mulligan."))
         }
         if !analytics.linkSynergy.orphanUnits.isEmpty {
             let count = analytics.linkSynergy.orphanUnits.count
             let names = analytics.linkSynergy.orphanUnits.prefix(2).map(\.unit.name).joined(separator: ", ")
-            bottlenecks.append("\(count) Link Unit\(count == 1 ? "" : "s") \(count == 1 ? "has" : "have") no matching Pilot in the deck (\(names)).")
+            bottlenecks.append(
+                count == 1
+                    ? String(localized: "1 Link Unit has no matching Pilot in the deck (\(names)).")
+                    : String(localized: "\(count) Link Units have no matching Pilot in the deck (\(names)).")
+            )
         }
         if !synergy.underSupportedTraitPayoffs.isEmpty {
             let top = synergy.underSupportedTraitPayoffs[0]
-            bottlenecks.append("\(top.payoffCard.name) only has \(top.enablerCopies) other (\(top.requiredTrait)) cards to trigger it.")
+            bottlenecks.append(
+                top.enablerCopies == 1
+                    ? String(localized: "\(top.payoffCard.name) only has 1 other (\(top.requiredTrait)) card to trigger it.")
+                    : String(localized: "\(top.payoffCard.name) only has \(top.enablerCopies) other (\(top.requiredTrait)) cards to trigger it.")
+            )
         }
         if analytics.burstOdds.burstCount < 8 && analytics.mainDeckCount > 0 {
-            bottlenecks.append(String(format: "Low Burst count (%d cards): %.0f%% chance to see at least 1 in 6 Shields.", analytics.burstOdds.burstCount, analytics.burstOdds.atLeastOne * 100))
+            let pBurst = Int((analytics.burstOdds.atLeastOne * 100).rounded())
+            bottlenecks.append(String(localized: "Low Burst count (\(analytics.burstOdds.burstCount) cards): \(pBurst)% chance to see at least 1 in 6 Shields."))
         }
 
         // Mulligan plans
-        let mullFirst = String(
-            format: "Look for a Lv.≤2 / Cost≤2 play. Mulliganing dead hands lowers brick risk from %.0f%% to %.0f%%.",
-            tempoFirst.rawBrickRate * 100,
-            tempoFirst.postMulliganBrickRate * 100
-        )
-        let mullSecond = String(
-            format: "Use your EX Resource to land a Lv.2–3 Unit early (%.0f%% chance of a Turn 2 play).",
-            t2Second * 100
-        )
+        let rawBrickInt = Int((tempoFirst.rawBrickRate * 100).rounded())
+        let postBrickInt = Int((tempoFirst.postMulliganBrickRate * 100).rounded())
+        let t2SecInt = Int((t2Second * 100).rounded())
+        let mullFirst = String(localized: "Look for a Lv.≤2 / Cost≤2 play. Mulliganing dead hands lowers brick risk from \(rawBrickInt)% to \(postBrickInt)%.")
+        let mullSecond = String(localized: "Use your EX Resource to land a Lv.2–3 Unit early (\(t2SecInt)% chance of a Turn 2 play).")
 
         // Ideas to try
         var suggestions: [String] = []
         if tempoFirst.rawBrickRate >= 0.22 {
-            suggestions.append("Try adding 2–4 more Lv.≤2 Units using Test a Card Swap in the Tempo tab.")
+            suggestions.append(String(localized: "Try adding 2–4 more Lv.≤2 Units using Test a Card Swap in the Tempo tab."))
         }
         if !analytics.linkSynergy.orphanUnits.isEmpty {
-            suggestions.append("Add matching Pilots for your unpaired Link Units, or swap them for standalone Units.")
+            suggestions.append(String(localized: "Add matching Pilots for your unpaired Link Units, or swap them for standalone Units."))
         }
         if analytics.linkSynergy.unlinkedPilots.count >= 2 {
             let count = analytics.linkSynergy.unlinkedPilots.count
-            suggestions.append("Check your \(count) unpaired Pilot\(count == 1 ? "" : "s")—matching them to your Link Units boosts Turn 3–4 combos.")
+            suggestions.append(String(localized: "Check your \(count) unpaired Pilots—matching them to your Link Units boosts Turn 3–4 combos."))
         }
         if !synergy.underSupportedTraitPayoffs.isEmpty {
             let top = synergy.underSupportedTraitPayoffs[0]
-            suggestions.append("Add more (\(top.requiredTrait)) cards (aim for 10+) or swap out \(top.payoffCard.name).")
+            suggestions.append(String(localized: "Add more (\(top.requiredTrait)) cards (aim for 10+) or swap out \(top.payoffCard.name)."))
         }
         if suggestions.isEmpty {
-            suggestions.append("Use Test a Card Swap in Tempo to fine-tune 1–2 flex slots and track results in Matches.")
+            suggestions.append(String(localized: "Use Test a Card Swap in Tempo to fine-tune 1–2 flex slots and track results in Matches."))
         }
 
         // Matchup takeaway
@@ -421,7 +460,8 @@ nonisolated enum TacticalAnalystService {
         if let matches, matches.overall.total >= 3 {
             let firstWR = matches.goingFirst.total > 0 ? matches.goingFirst.winRate.percentFormatted : "—"
             let secondWR = matches.goingSecond.total > 0 ? matches.goingSecond.winRate.percentFormatted : "—"
-            matchupTakeaway = "Over \(matches.overall.total) games (\(matches.overall.recordString), \(matches.overall.winRate.percentFormatted) win rate): \(firstWR) going 1st vs \(secondWR) going 2nd."
+            let overallWR = matches.overall.winRate.percentFormatted
+            matchupTakeaway = String(localized: "Over \(matches.overall.total) games (\(matches.overall.recordString), \(overallWR) win rate): \(firstWR) going 1st vs \(secondWR) going 2nd.")
         }
 
         return TacticalDeckBriefing(

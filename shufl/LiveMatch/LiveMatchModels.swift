@@ -8,15 +8,15 @@ nonisolated enum LiveMatchMode: String, CaseIterable, Hashable, Sendable, Identi
 
     var displayName: String {
         switch self {
-        case .soloCopilot: "Solo Copilot"
-        case .tabletop2P: "Tabletop 2P"
+        case .soloCopilot: String(localized: "Solo Copilot")
+        case .tabletop2P: String(localized: "Tabletop 2P")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .soloCopilot: "Private board + live deck tracker & draw odds"
-        case .tabletop2P: "Face-to-face rotated counters (hides your deck)"
+        case .soloCopilot: String(localized: "Private board + live deck tracker & draw odds")
+        case .tabletop2P: String(localized: "Face-to-face rotated counters (hides your deck)")
         }
     }
 
@@ -39,7 +39,7 @@ nonisolated enum RoundTimerPreset: Int, CaseIterable, Hashable, Sendable, Identi
 
     var label: String {
         switch self {
-        case .off: "Off"
+        case .off: String(localized: "Off")
         case .min30: "30m"
         case .min35: "35m"
         case .min45: "45m"
@@ -178,11 +178,11 @@ nonisolated struct HighRollResult: Hashable, Sendable {
     var summaryText: String {
         switch winner {
         case .you:
-            "You win High Roll — choose 1st or 2nd"
+            String(localized: "You win High Roll — choose 1st or 2nd")
         case .opponent:
-            "Opponent wins High Roll — they choose 1st or 2nd"
+            String(localized: "Opponent wins High Roll — they choose 1st or 2nd")
         case .tie:
-            "Tie (\(yourTotal)–\(opponentTotal)) — roll again"
+            String(localized: "Tie (\(yourTotal)–\(opponentTotal)) — roll again")
         }
     }
 }

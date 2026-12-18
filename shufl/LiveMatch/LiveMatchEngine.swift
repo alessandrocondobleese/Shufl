@@ -51,8 +51,11 @@ final class LiveMatchEngine {
     var isYourTurn: Bool { activeTurnPlayer == .you }
 
     var activeTurnLabel: String {
-        let who = isYourTurn ? "Your" : "Opp"
-        return "\(who) T\(turnNumber)"
+        if isYourTurn {
+            return String(localized: "Your T\(turnNumber)")
+        } else {
+            return String(localized: "Opp T\(turnNumber)")
+        }
     }
 
     var formattedTimer: String {
@@ -560,10 +563,10 @@ final class LiveMatchEngine {
     }
 
     var generatedMatchNote: String {
-        let orderLabel = goingFirst ? "1st" : "2nd"
+        let orderLabel = goingFirst ? String(localized: "1st") : String(localized: "2nd")
         let baseSuffix = yourBoard.hasActiveBase ? " + Base" : ""
         let oppBaseSuffix = opponentBoard.hasActiveBase ? " + Base" : ""
-        return "Live match (\(mode.displayName), \(orderLabel)) · T\(turnNumber) · Shields \(yourBoard.shields)\(baseSuffix)–\(opponentBoard.shields)\(oppBaseSuffix)"
+        return String(localized: "Live match (\(mode.displayName), \(orderLabel)) · T\(turnNumber) · Shields \(yourBoard.shields)\(baseSuffix)–\(opponentBoard.shields)\(oppBaseSuffix)")
     }
 
     private func formatClock(_ totalSeconds: Int) -> String {

@@ -62,7 +62,7 @@ nonisolated struct CardVariant: Codable, Hashable, Sendable, Identifiable {
     }
 
     var displayRarity: String {
-        rarity.isEmpty ? "Standard" : rarity
+        rarity.isEmpty ? String(localized: "Standard") : rarity
     }
 
     var displayLabel: String {

@@ -3,8 +3,8 @@ import SwiftUI
 struct InfoPopoverButton: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-    let title: String
-    let message: String
+    let title: LocalizedStringKey
+    let message: LocalizedStringKey
 
     @State private var isPresented = false
 
@@ -19,7 +19,7 @@ struct InfoPopoverButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Explain \(title)")
+        .accessibilityLabel(title)
         .popover(isPresented: $isPresented) {
             Group {
                 if horizontalSizeClass == .compact {
@@ -110,7 +110,7 @@ struct ColorPipStack: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(colors.isEmpty ? "Colorless" : colors.map(\.rawValue).joined(separator: ", "))
+        .accessibilityLabel(colors.isEmpty ? String(localized: "Colorless") : colors.map(\.localizedName).joined(separator: ", "))
     }
 }
 
@@ -149,7 +149,7 @@ struct StatMetricTile: View {
         case nested
     }
 
-    let title: String
+    let title: LocalizedStringKey
     let value: String
     var subtitle: String? = nil
     var tint: Color = .primary
@@ -300,7 +300,7 @@ struct CompactCurveMiniBar: View {
 
     private var spokenSummary: String {
         let nonZero = buckets.filter { $0.totalCount > 0 }.map { "\($0.value): \($0.totalCount)" }
-        return "\(title). " + (nonZero.isEmpty ? "Empty" : nonZero.joined(separator: ", "))
+        return "\(title). " + (nonZero.isEmpty ? String(localized: "Empty") : nonZero.joined(separator: ", "))
     }
 
     var body: some View {

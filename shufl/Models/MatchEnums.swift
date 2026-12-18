@@ -9,17 +9,17 @@ nonisolated enum MatchOutcome: String, CaseIterable, Codable, Hashable, Sendable
 
     var displayName: String {
         switch self {
-        case .win: "Win"
-        case .loss: "Loss"
-        case .draw: "Draw"
+        case .win: String(localized: "Win")
+        case .loss: String(localized: "Loss")
+        case .draw: String(localized: "Draw")
         }
     }
 
     var shortLabel: String {
         switch self {
-        case .win: "W"
-        case .loss: "L"
-        case .draw: "D"
+        case .win: String(localized: "W")
+        case .loss: String(localized: "L")
+        case .draw: String(localized: "D")
         }
     }
 }
@@ -32,15 +32,15 @@ nonisolated enum TurnOrder: String, CaseIterable, Codable, Hashable, Sendable, I
 
     var displayName: String {
         switch self {
-        case .first: "Going 1st"
-        case .second: "Going 2nd (EX)"
+        case .first: String(localized: "Going 1st")
+        case .second: String(localized: "Going 2nd (EX)")
         }
     }
 
     var shortLabel: String {
         switch self {
-        case .first: "1st"
-        case .second: "2nd"
+        case .first: String(localized: "1st")
+        case .second: String(localized: "2nd")
         }
     }
 }
@@ -55,10 +55,10 @@ nonisolated enum MatchContext: String, CaseIterable, Codable, Hashable, Sendable
 
     var displayName: String {
         switch self {
-        case .casual: "Casual"
-        case .locals: "Locals"
-        case .tournament: "Tournament"
-        case .testing: "Testing"
+        case .casual: String(localized: "Casual")
+        case .locals: String(localized: "Locals")
+        case .tournament: String(localized: "Tournament")
+        case .testing: String(localized: "Testing")
         }
     }
 
@@ -84,12 +84,12 @@ nonisolated enum MatchDecidingFactor: String, CaseIterable, Codable, Hashable, S
 
     var displayName: String {
         switch self {
-        case .curvedOut: "Smooth Early Turns"
-        case .linkSnowball: "Big Link Combo"
-        case .burstSwing: "Shield Burst Swing"
-        case .bricked: "Bad Draws / Slow Start"
-        case .misplay: "Mistake / Misplay"
-        case .techCard: "Clutch Tech Card"
+        case .curvedOut: String(localized: "Smooth Early Turns")
+        case .linkSnowball: String(localized: "Big Link Combo")
+        case .burstSwing: String(localized: "Shield Burst Swing")
+        case .bricked: String(localized: "Bad Draws / Slow Start")
+        case .misplay: String(localized: "Mistake / Misplay")
+        case .techCard: String(localized: "Clutch Tech Card")
         }
     }
 

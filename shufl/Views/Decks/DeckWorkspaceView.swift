@@ -16,6 +16,15 @@ struct DeckWorkspaceView: View {
         case simulator = "Simulator"
         case matches = "Matches"
         var id: String { rawValue }
+
+        var localizedName: String {
+            switch self {
+            case .builder: String(localized: "Builder")
+            case .analytics: String(localized: "Analytics")
+            case .simulator: String(localized: "Simulator")
+            case .matches: String(localized: "Matches")
+            }
+        }
     }
 
     @State private var selectedTab: WorkspaceTab = .builder
@@ -38,7 +47,7 @@ struct DeckWorkspaceView: View {
         VStack(spacing: 0) {
             Picker("Workspace Section", selection: $selectedTab) {
                 ForEach(WorkspaceTab.allCases) { tab in
-                    Text(tab.rawValue).tag(tab)
+                    Text(tab.localizedName).tag(tab)
                 }
             }
             .pickerStyle(.segmented)
@@ -95,7 +104,7 @@ struct DeckWorkspaceView: View {
 
                     Button {
                         UIPasteboard.general.string = exportedDeckText
-                        toastMessage = "Deck list copied to clipboard"
+                        toastMessage = String(localized: "Deck list copied to clipboard")
                     } label: {
                         Label("Copy Deck List", systemImage: "doc.on.clipboard")
                     }

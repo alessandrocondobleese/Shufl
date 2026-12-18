@@ -15,7 +15,7 @@ struct QuickLogMatchSheet: View {
     var editingRecord: MatchRecord? = nil
 
     @State private var selectedDeckID: UUID?
-    @State private var quickDeckLabel: String = "Quick Match"
+    @State private var quickDeckLabel: String = String(localized: "Quick Match")
     @State private var deckVersionNumber: Int = 1
     @State private var outcome: MatchOutcome = .win
     @State private var turnOrder: TurnOrder = .first
@@ -158,7 +158,7 @@ struct QuickLogMatchSheet: View {
                                     )
                                 }
                                 .buttonStyle(.borderless)
-                                .accessibilityLabel("\(color.rawValue) opponent color")
+                                .accessibilityLabel("\(color.localizedName) opponent color")
                                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                             }
                         }
@@ -292,7 +292,7 @@ struct QuickLogMatchSheet: View {
                     let trimmedName = newSessionName.trimmingCharacters(in: .whitespacesAndNewlines)
                     let trimmedLoc = newSessionLocation.trimmingCharacters(in: .whitespacesAndNewlines)
                     let session = MatchSession(
-                        name: trimmedName.isEmpty ? "Locals Session" : trimmedName,
+                        name: trimmedName.isEmpty ? String(localized: "Locals Session") : trimmedName,
                         context: context,
                         location: trimmedLoc
                     )
@@ -375,7 +375,7 @@ struct QuickLogMatchSheet: View {
 
         let deck = selectedDeck
         let trimmedQuick = quickDeckLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-        let deckNameSnapshot = deck?.name ?? (trimmedQuick.isEmpty ? "Quick Match" : trimmedQuick)
+        let deckNameSnapshot = deck?.name ?? (trimmedQuick.isEmpty ? String(localized: "Quick Match") : trimmedQuick)
         let record = MatchRecord(
             deckNameSnapshot: deckNameSnapshot,
             deckVersionNumber: deck?.currentVersionNumber ?? 1,

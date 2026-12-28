@@ -1,6 +1,6 @@
 import Foundation
 
-nonisolated enum LiveMatchMode: String, CaseIterable, Hashable, Sendable, Identifiable {
+nonisolated enum LiveMatchMode: String, CaseIterable, Hashable, Sendable, Identifiable, Codable {
     case soloCopilot
     case tabletop2P
 
@@ -28,7 +28,7 @@ nonisolated enum LiveMatchMode: String, CaseIterable, Hashable, Sendable, Identi
     }
 }
 
-nonisolated enum RoundTimerPreset: Int, CaseIterable, Hashable, Sendable, Identifiable {
+nonisolated enum RoundTimerPreset: Int, CaseIterable, Hashable, Sendable, Identifiable, Codable {
     case off = 0
     case min30 = 30
     case min35 = 35
@@ -50,12 +50,12 @@ nonisolated enum RoundTimerPreset: Int, CaseIterable, Hashable, Sendable, Identi
     var totalSeconds: Int { rawValue * 60 }
 }
 
-nonisolated enum ActiveTurnPlayer: String, Hashable, Sendable {
+nonisolated enum ActiveTurnPlayer: String, Hashable, Sendable, Codable {
     case you
     case opponent
 }
 
-nonisolated struct PlayerBoardState: Hashable, Sendable {
+nonisolated struct PlayerBoardState: Hashable, Sendable, Codable {
     static let maxShields = 8
     static let defaultShields = 6
     static let maxResources = 10
@@ -151,6 +151,37 @@ nonisolated struct LiveMatchUndoSnapshot: Hashable, Sendable {
     let opponentBoard: PlayerBoardState
     let seenByCardCode: [String: Int]
     let didMulligan: Bool
+    let overtimeExtraTurn: Int
+}
+
+nonisolated struct LiveMatchPersistedCard: Hashable, Sendable, Codable {
+    let cardCode: String
+    let variantID: String
+    let totalCopies: Int
+    let seenCopies: Int
+    let isPinned: Bool
+}
+
+nonisolated struct LiveMatchPersistedSnapshot: Hashable, Sendable, Codable {
+    let mode: LiveMatchMode
+    let selectedDeckID: UUID?
+    let selectedDeckName: String
+    let selectedDeckVersion: Int
+    let goingFirst: Bool
+    let didMulligan: Bool
+    let timerPreset: RoundTimerPreset
+    let opponentColorRawValues: [String]
+    let opponentArchetype: String
+    let startedAt: Date
+    let turnNumber: Int
+    let activeTurnPlayer: ActiveTurnPlayer
+    let yourBoard: PlayerBoardState
+    let opponentBoard: PlayerBoardState
+    let trackedCards: [LiveMatchPersistedCard]
+    let accumulatedElapsedSeconds: TimeInterval
+    let activeSegmentStartedAt: Date?
+    let timerAdjustmentSeconds: Int
+    let isTimerRunning: Bool
     let overtimeExtraTurn: Int
 }
 

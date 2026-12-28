@@ -2,11 +2,14 @@ import SwiftUI
 
 struct TabletopTwoPlayerView: View {
     @Environment(LiveMatchEngine.self) private var liveMatch
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let onEndMatch: () -> Void
     var onLeaveLive: (() -> Void)? = nil
 
     @State private var hapticCounter = 0
+    @State private var heavyHapticCounter = 0
+    @State private var warningHapticCounter = 0
     @State private var showOpponentBasePicker = false
     @State private var showYourBasePicker = false
     @State private var deployBaseTakesShield = true
@@ -41,6 +44,17 @@ struct TabletopTwoPlayerView: View {
         }
         .navigationBarHidden(true)
         .sensoryFeedback(.impact(weight: .light), trigger: hapticCounter)
+        .sensoryFeedback(.impact(weight: .medium), trigger: heavyHapticCounter)
+        .sensoryFeedback(.warning, trigger: warningHapticCounter)
+        .onChange(of: liveMatch.isOvertime) {
+            if liveMatch.isOvertime { warningHapticCounter += 1 }
+        }
+        .onChange(of: liveMatch.yourBoard.shields) {
+            if liveMatch.yourBoard.shields == 0 { warningHapticCounter += 1 }
+        }
+        .onChange(of: liveMatch.opponentBoard.shields) {
+            if liveMatch.opponentBoard.shields == 0 { warningHapticCounter += 1 }
+        }
     }
 
     private var centerControlBar: some View {
@@ -75,9 +89,9 @@ struct TabletopTwoPlayerView: View {
                             .font(.caption2)
                         Text(liveMatch.formattedTimer)
                             .font(.caption2.weight(.bold).monospacedDigit())
-                            .contentTransition(.numericText())
+                            .accessibleNumericTransition()
                         if liveMatch.isOvertime {
-                            Text("· TB \(liveMatch.yourBoard.shieldAndBaseCount)–\(liveMatch.opponentBoard.shieldAndBaseCount)")
+                            Text("· Tiebreak \(liveMatch.yourBoard.shieldAndBaseCount)–\(liveMatch.opponentBoard.shieldAndBaseCount)")
                                 .font(.caption2.weight(.bold).monospacedDigit())
                         }
                     }
@@ -134,14 +148,15 @@ struct TabletopTwoPlayerView: View {
 
             Button {
                 liveMatch.endTurn()
-                hapticCounter += 1
+                heavyHapticCounter += 1
             } label: {
                 Label("End Turn", systemImage: "forward.fill")
                     .font(.caption.weight(.bold))
                     .lineLimit(1)
             }
             .buttonStyle(.borderedProminent)
-            .controlSize(.small)
+            .tint(liveMatch.isYourTurn ? .blue : .red)
+            .controlSize(.regular)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
@@ -186,14 +201,14 @@ struct TabletopTwoPlayerView: View {
 
                     Text("Lv.\(board.effectiveLevel)")
                         .font(.headline.monospacedDigit())
-                        .contentTransition(.numericText())
+                        .accessibleNumericTransition()
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .foregroundStyle(.white)
                         .background(tint, in: Capsule())
                 }
 
-                // Shields 6-Pip Strip
+                // Shields 6-Pip Strip (+ extra 7–8 Shields support)
                 HStack(spacing: 6) {
                     ForEach(1...6, id: \.self) { idx in
                         let isIntact = idx <= board.shields
@@ -207,7 +222,7 @@ struct TabletopTwoPlayerView: View {
                         } label: {
                             Image(systemName: isIntact ? "shield.fill" : "shield")
                                 .font(.title3)
-                                .frame(maxWidth: .infinity, minHeight: 38)
+                                .frame(maxWidth: .infinity, minHeight: 40)
                                 .foregroundStyle(isIntact ? tint : Color.secondary.opacity(0.3))
                                 .background(
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -215,16 +230,36 @@ struct TabletopTwoPlayerView: View {
                                 )
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(isYou ? "Your" : "Opponent") Shield \(idx)")
-                        .accessibilityValue(isIntact ? "Intact" : "Broken")
+                        .accessibilityLabel(isYou ? String(localized: "Your Shield \(idx)") : String(localized: "Opponent Shield \(idx)"))
+                        .accessibilityValue(isIntact ? String(localized: "Intact") : String(localized: "Broken"))
                     }
                     if board.shields > 6 {
-                        Text("+\(board.shields - 6)")
-                            .font(.caption.weight(.bold).monospacedDigit())
-                            .foregroundStyle(tint)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 4)
-                            .background(tint.opacity(0.16), in: Capsule())
+                        Button {
+                            liveMatch.adjustShields(forYou: isYou, delta: -1)
+                            hapticCounter += 1
+                        } label: {
+                            Text("+\(board.shields - 6)")
+                                .font(.caption.weight(.bold).monospacedDigit())
+                                .frame(minWidth: 32, minHeight: 40)
+                                .foregroundStyle(.white)
+                                .background(tint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove 1 extra Shield")
+                    }
+                    if board.shields >= 6 && board.shields < PlayerBoardState.maxShields {
+                        Button {
+                            liveMatch.adjustShields(forYou: isYou, delta: 1)
+                            hapticCounter += 1
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.caption.weight(.bold))
+                                .frame(width: 32, height: 40)
+                                .foregroundStyle(tint)
+                                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Add 1 extra Shield (up to 8)")
                     }
                 }
 
@@ -233,7 +268,7 @@ struct TabletopTwoPlayerView: View {
                     // Base Box
                     VStack(spacing: 6) {
                         Button {
-                            withAnimation(.snappy(duration: 0.2)) {
+                            withReducedMotionAwareAnimation(reduceMotion, .snappy(duration: 0.2)) {
                                 showBasePicker.wrappedValue.toggle()
                             }
                         } label: {
@@ -254,16 +289,17 @@ struct TabletopTwoPlayerView: View {
                             )
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Choose \(isYou ? "your" : "opponent") Base")
+                        .accessibilityLabel(isYou ? String(localized: "Choose your Base") : String(localized: "Choose opponent Base"))
 
-                        HStack(spacing: 10) {
+                        HStack(spacing: 8) {
                             Button {
                                 liveMatch.adjustBaseHP(forYou: isYou, delta: -1)
                                 hapticCounter += 1
                             } label: {
                                 Image(systemName: "minus.circle.fill")
                                     .font(.title2)
-                                    .frame(width: 36, height: 36)
+                                    .frame(width: 40, height: 40)
+                                    .contentShape(Rectangle())
                                     .foregroundStyle(board.baseHP > 0 ? Color.red : Color.secondary.opacity(0.25))
                             }
                             .buttonStyle(.plain)
@@ -272,7 +308,7 @@ struct TabletopTwoPlayerView: View {
 
                             Text("\(board.baseHP)")
                                 .font(.title2.weight(.bold).monospacedDigit())
-                                .contentTransition(.numericText())
+                                .accessibleNumericTransition()
                                 .frame(minWidth: 26)
 
                             Button {
@@ -285,7 +321,8 @@ struct TabletopTwoPlayerView: View {
                             } label: {
                                 Image(systemName: "plus.circle.fill")
                                     .font(.title2)
-                                    .frame(width: 36, height: 36)
+                                    .frame(width: 40, height: 40)
+                                    .contentShape(Rectangle())
                                     .foregroundStyle(.teal)
                             }
                             .buttonStyle(.plain)
@@ -301,19 +338,18 @@ struct TabletopTwoPlayerView: View {
                                         hapticCounter += 1
                                     }
                                     .font(.caption2.weight(.bold).monospacedDigit())
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
+                                    .frame(minWidth: 34, minHeight: 34)
                                     .foregroundStyle(.red)
                                     .background(Color.red.opacity(0.12), in: Capsule())
                                     .buttonStyle(.plain)
                                 }
                                 Button("Break") {
                                     liveMatch.breakBase(forYou: isYou)
-                                    hapticCounter += 1
+                                    heavyHapticCounter += 1
                                 }
                                 .font(.caption2.weight(.bold))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
+                                .padding(.horizontal, 10)
+                                .frame(minHeight: 34)
                                 .foregroundStyle(.secondary)
                                 .background(Color.secondary.opacity(0.14), in: Capsule())
                                 .buttonStyle(.plain)
@@ -375,15 +411,15 @@ struct TabletopTwoPlayerView: View {
                             .accessibilityLabel("Increase total resources")
                         }
 
-                        // Open / Rested + EX Resource large touch targets (>= 36pt)
+                        // Open / Rested + EX Resource large touch targets (>= 40pt)
                         HStack(spacing: 6) {
                             Button("Rest -1") {
                                 liveMatch.adjustActiveResources(forYou: isYou, delta: -1)
                                 hapticCounter += 1
                             }
                             .font(.caption2.weight(.semibold))
-                            .frame(minHeight: 32)
-                            .padding(.horizontal, 7)
+                            .frame(minHeight: 38)
+                            .padding(.horizontal, 8)
                             .foregroundStyle(board.activeResources > 0 ? Color.primary : Color.secondary)
                             .background(Color.secondary.opacity(0.14), in: Capsule())
                             .buttonStyle(.plain)
@@ -394,8 +430,8 @@ struct TabletopTwoPlayerView: View {
                                 hapticCounter += 1
                             }
                             .font(.caption2.weight(.semibold))
-                            .frame(minHeight: 32)
-                            .padding(.horizontal, 7)
+                            .frame(minHeight: 38)
+                            .padding(.horizontal, 8)
                             .foregroundStyle(board.activeResources < board.resources ? Color.green : Color.secondary)
                             .background(Color.green.opacity(0.12), in: Capsule())
                             .buttonStyle(.plain)
@@ -409,7 +445,7 @@ struct TabletopTwoPlayerView: View {
                             } label: {
                                 Label("EX -1", systemImage: "minus")
                                     .font(.caption2.weight(.bold))
-                                    .frame(maxWidth: .infinity, minHeight: 32)
+                                    .frame(maxWidth: .infinity, minHeight: 38)
                             }
                             .buttonStyle(.bordered)
                             .tint(.orange)
@@ -422,7 +458,7 @@ struct TabletopTwoPlayerView: View {
                             } label: {
                                 Label("EX +1", systemImage: "plus")
                                     .font(.caption2.weight(.bold))
-                                    .frame(maxWidth: .infinity, minHeight: 32)
+                                    .frame(maxWidth: .infinity, minHeight: 38)
                             }
                             .buttonStyle(.bordered)
                             .tint(.orange)
@@ -442,6 +478,7 @@ struct TabletopTwoPlayerView: View {
             }
             .padding(10)
         }
+        .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(tint.opacity(isActiveTurn ? 0.09 : 0.03))
         .overlay(
@@ -453,8 +490,13 @@ struct TabletopTwoPlayerView: View {
     private func inlineBasePresetOverlay(isYou: Bool, isPresented: Binding<Bool>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Deploy Base")
-                    .font(.caption.weight(.bold))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Deploy Base")
+                        .font(.caption.weight(.bold))
+                    Text("Main Deck Bases add 1 Shield to hand")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button {
                     deployBaseTakesShield.toggle()

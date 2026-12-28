@@ -137,7 +137,7 @@ final class CardCatalog {
 
     func load(from bundle: Bundle) {
         guard let url = bundle.url(forResource: "catalog", withExtension: "json") else {
-            loadError = "Missing bundled catalog.json"
+            loadError = String(localized: "Card catalog file is missing from the app bundle.")
             return
         }
         do {
@@ -146,14 +146,14 @@ final class CardCatalog {
             applySnapshot(IndexedCatalogSnapshot.build(from: document.cards))
             loadError = nil
         } catch {
-            loadError = "Failed to decode catalog.json: \(error.localizedDescription)"
+            loadError = String(localized: "Could not read the card catalog: \(error.localizedDescription)")
         }
     }
 
     func loadAsync(from bundle: Bundle = .main) async {
         guard !isLoaded else { return }
         guard let url = bundle.url(forResource: "catalog", withExtension: "json") else {
-            loadError = "Missing bundled catalog.json"
+            loadError = String(localized: "Card catalog file is missing from the app bundle.")
             return
         }
         do {
@@ -161,7 +161,7 @@ final class CardCatalog {
             applySnapshot(snapshot)
             loadError = nil
         } catch {
-            loadError = "Failed to decode catalog.json: \(error.localizedDescription)"
+            loadError = String(localized: "Could not read the card catalog: \(error.localizedDescription)")
         }
     }
 

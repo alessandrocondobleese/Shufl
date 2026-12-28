@@ -7,11 +7,15 @@ struct ImportDeckSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
+    var targetDeck: Deck? = nil
     var onImported: ((Deck) -> Void)? = nil
 
     @State private var deckName = ""
     @State private var rawText = ""
     @State private var parsed = DeckImportResult(entries: [], unknownLines: [], suggestedName: nil)
+    @State private var importSuccessCount = 0
+
+    private var isReplacingExisting: Bool { targetDeck != nil }
 
     private var totalTokenCount: Int {
         parsed.entries.filter { $0.section == .tokenEX }.reduce(0) { $0 + $1.quantity }
@@ -20,8 +24,16 @@ struct ImportDeckSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Deck Name") {
-                    TextField(parsed.suggestedName ?? String(localized: "Imported Deck"), text: $deckName)
+                if !isReplacingExisting {
+                    Section("Deck Name") {
+                        TextField(parsed.suggestedName ?? String(localized: "Imported Deck"), text: $deckName)
+                    }
+                } else if let targetDeck {
+                    Section {
+                        Label("Replaces cards in \"\(targetDeck.name)\" in place. A backup snapshot will be saved automatically and your chosen artwork variants will be preserved.", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Section {
@@ -38,19 +50,16 @@ struct ImportDeckSheet: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.red)
                         }
-                        Button {
-                            if let clip = UIPasteboard.general.string {
-                                rawText = clip
-                                reparse()
-                                if deckName.isEmpty, let name = parsed.suggestedName {
-                                    deckName = name
-                                }
+                        PasteButton(payloadType: String.self) { strings in
+                            guard let clip = strings.first, !clip.isEmpty else { return }
+                            rawText = clip
+                            reparse()
+                            if !isReplacingExisting && deckName.isEmpty, let name = parsed.suggestedName {
+                                deckName = name
                             }
-                        } label: {
-                            Label("Paste", systemImage: "doc.on.clipboard")
-                                .font(.caption.weight(.semibold))
                         }
-                        .buttonStyle(.borderless)
+                        .labelStyle(.titleAndIcon)
+                        .controlSize(.small)
                     }
 
                     ZStack(alignment: .topLeading) {
@@ -101,14 +110,16 @@ struct ImportDeckSheet: View {
                     }
                 }
             }
-            .navigationTitle("Import Deck")
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(isReplacingExisting ? String(localized: "Replace Deck List") : String(localized: "Import Deck"))
             .navigationBarTitleDisplayMode(.inline)
+            .sensoryFeedback(.success, trigger: importSuccessCount)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Import") {
+                    Button(isReplacingExisting ? String(localized: "Replace") : String(localized: "Import")) {
                         performImport()
                     }
                     .fontWeight(.semibold)
@@ -129,6 +140,39 @@ struct ImportDeckSheet: View {
     }
 
     private func performImport() {
+        if let existingDeck = targetDeck {
+            // Preserve previously chosen artwork variants per card code
+            var preferredVariants: [String: String] = [:]
+            for entry in existingDeck.safeEntries where preferredVariants[entry.cardCode] == nil {
+                preferredVariants[entry.cardCode] = entry.variantID
+            }
+            if !existingDeck.safeEntries.isEmpty {
+                _ = existingDeck.saveSnapshot(
+                    label: String(localized: "Before Import"),
+                    changeNote: String(localized: "Auto-backup before replacing deck list"),
+                    in: modelContext
+                )
+            }
+            for oldEntry in existingDeck.safeEntries {
+                existingDeck.removeEntry(oldEntry, in: modelContext)
+            }
+            for item in parsed.entries {
+                let variant = preferredVariants[item.card.code].map { item.card.variant(for: $0) } ?? item.card.defaultVariant
+                existingDeck.addCard(
+                    item.card,
+                    variant: variant,
+                    quantity: item.quantity,
+                    section: item.section,
+                    in: modelContext
+                )
+            }
+            try? modelContext.save()
+            importSuccessCount += 1
+            dismiss()
+            onImported?(existingDeck)
+            return
+        }
+
         let trimmed = deckName.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalName = trimmed.isEmpty ? (parsed.suggestedName ?? String(localized: "Imported Deck")) : trimmed
         let deck = Deck(name: finalName)
@@ -144,6 +188,8 @@ struct ImportDeckSheet: View {
             )
         }
         _ = deck.saveSnapshot(label: String(localized: "Initial Import"), changeNote: String(localized: "Imported from text list"), in: modelContext)
+        try? modelContext.save()
+        importSuccessCount += 1
         dismiss()
         onImported?(deck)
     }

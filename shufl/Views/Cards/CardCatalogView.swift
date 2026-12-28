@@ -4,10 +4,10 @@ import SwiftUI
 struct CardCatalogView: View {
     @Environment(CardCatalog.self) private var catalog
 
+    @AppStorage("shufl.cardCatalog.isGridView") private var isGridView = true
     @State private var filter = CardFilter()
     @State private var displayedCards: [Card] = []
     @State private var lastSearchText = ""
-    @State private var isGridView = true
     @State private var showingFilters = false
     @State private var selectedCard: Card?
 
@@ -37,11 +37,19 @@ struct CardCatalogView: View {
                     quickFilterBar
                     Divider()
                     if displayedCards.isEmpty {
-                        ContentUnavailableView(
-                            "No Matching Cards",
-                            systemImage: "magnifyingglass",
-                            description: Text("Try clearing a filter or adjusting your search query.")
-                        )
+                        ContentUnavailableView {
+                            Label("No Matching Cards", systemImage: "magnifyingglass")
+                        } description: {
+                            Text("Try clearing a filter or adjusting your search query.")
+                        } actions: {
+                            if filter.isActive || !filter.searchText.isEmpty {
+                                Button("Clear Filters") {
+                                    filter.searchText = ""
+                                    filter.clearFilters(keepSectionScope: false)
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                        }
                     } else if isGridView {
                         cardGrid
                     } else {
@@ -101,6 +109,7 @@ struct CardCatalogView: View {
                     .foregroundStyle(.secondary)
                 TextField("Search name, code, trait, pilot, effect...", text: $filter.searchText)
                     .textFieldStyle(.plain)
+                    .submitLabel(.search)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                 if !filter.searchText.isEmpty {
@@ -109,12 +118,15 @@ struct CardCatalogView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
+                            .frame(minWidth: 32, minHeight: 32)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.vertical, 5)
             .background(.quaternary.opacity(0.65), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
             Button {
@@ -128,7 +140,7 @@ struct CardCatalogView: View {
                     }
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+                .padding(.vertical, 9)
                 .background(
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .fill(filter.isActive ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.12))
@@ -136,6 +148,7 @@ struct CardCatalogView: View {
                 .foregroundStyle(filter.isActive ? Color.accentColor : Color.primary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(filter.activeFilterCount > 0 ? "Filters, \(filter.activeFilterCount) active" : "Filters")
         }
         .padding(.horizontal, 14)
         .padding(.top, 8)
@@ -148,6 +161,20 @@ struct CardCatalogView: View {
                 Text("\(displayedCards.count) cards")
                     .font(.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.secondary)
+
+                if filter.isActive {
+                    Button {
+                        filter.clearFilters(keepSectionScope: false)
+                    } label: {
+                        Label("Clear", systemImage: "xmark.circle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.red)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.red.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 Divider()
                     .frame(height: 16)
@@ -181,6 +208,8 @@ struct CardCatalogView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("\(color.localizedName) filter")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
 
                 ForEach(CardType.mainDeckTypes) { type in
@@ -224,17 +253,7 @@ struct CardCatalogView: View {
                         .foregroundStyle(filter.onlyBurst ? .pink : .primary)
                 }
                 .buttonStyle(.plain)
-
-                if filter.isActive {
-                    Button {
-                        filter.clearFilters(keepSectionScope: false)
-                    } label: {
-                        Label("Clear", systemImage: "xmark.circle.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.red)
-                    }
-                    .buttonStyle(.plain)
-                }
+                .accessibilityAddTraits(filter.onlyBurst ? .isSelected : [])
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -292,6 +311,7 @@ struct CardCatalogView: View {
             }
             .padding(12)
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     private var cardList: some View {

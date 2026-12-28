@@ -111,7 +111,7 @@ struct DeckCoverPickerSheet: View {
                                                 .lineLimit(1)
 
                                             Text("\(option.card.code) · \(option.variant.displayRarity)")
-                                                .font(.system(size: 10).monospaced())
+                                                .font(.caption2.monospaced())
                                                 .foregroundStyle(.secondary)
                                                 .lineLimit(1)
                                         }

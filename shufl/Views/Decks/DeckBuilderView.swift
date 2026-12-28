@@ -24,22 +24,51 @@ private struct CardDetailPresentation: Identifiable {
     let section: DeckSection
 }
 
+private struct RemovedEntryUndo: Identifiable {
+    let id = UUID()
+    let card: Card
+    let variant: CardVariant
+    let quantity: Int
+    let section: DeckSection
+    let previousCoverCode: String?
+    let previousCoverVariantID: String?
+}
+
 struct DeckBuilderView: View {
     @Environment(CardCatalog.self) private var catalog
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let deck: Deck
+    var onOpenVersions: (() -> Void)? = nil
+
+    @AppStorage("shufl.deckBuilder.grouping") private var groupingRaw: String = DeckGroupingMode.type.rawValue
+    @AppStorage("shufl.deckBuilder.showCompactCurves") private var showingCompactCurves = false
 
     @State private var activeSection: DeckSection = .main
-    @State private var grouping: DeckGroupingMode = .type
     @State private var showingAddCardsSheet = false
     @State private var showingValidationDetails = false
-    @State private var showingCompactCurves = false
     @State private var detailPresentation: CardDetailPresentation?
     @State private var variantTargetCard: Card?
     @State private var cachedAnalytics: DeckAnalyticsReport?
     @State private var cachedValidation: DeckValidationReport?
+    @State private var cachedGroups: [EntryGroup] = []
+    @State private var hasUnsavedSnapshotChanges = false
+    @State private var browserFilter = CardFilter()
+    @State private var browserOnlyLinks = false
+    @State private var removedUndo: RemovedEntryUndo?
+
+    private var grouping: DeckGroupingMode {
+        DeckGroupingMode(rawValue: groupingRaw) ?? .type
+    }
+
+    private var groupingBinding: Binding<DeckGroupingMode> {
+        Binding(
+            get: { grouping },
+            set: { groupingRaw = $0.rawValue }
+        )
+    }
 
     private var resolvedAll: [ResolvedDeckEntry] {
         deck.resolvedEntries(using: catalog)
@@ -95,7 +124,12 @@ struct DeckBuilderView: View {
                     deckListPane
                         .frame(minWidth: 320, maxWidth: 440)
                     Divider()
-                    DeckCardBrowserPane(deck: deck, section: activeSection)
+                    DeckCardBrowserPane(
+                        deck: deck,
+                        section: activeSection,
+                        filter: $browserFilter,
+                        onlyLinksWithDeck: $browserOnlyLinks
+                    )
                 }
             } else {
                 deckListPane
@@ -103,15 +137,37 @@ struct DeckBuilderView: View {
         }
         .sheet(isPresented: $showingAddCardsSheet) {
             NavigationStack {
-                DeckCardBrowserPane(deck: deck, section: activeSection)
-                    .navigationTitle("Add to \(activeSection.displayName)")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { showingAddCardsSheet = false }
-                                .fontWeight(.semibold)
+                DeckCardBrowserPane(
+                    deck: deck,
+                    section: activeSection,
+                    filter: $browserFilter,
+                    onlyLinksWithDeck: $browserOnlyLinks
+                )
+                .navigationTitle("Add to \(activeSection.displayName)")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        HStack(spacing: 6) {
+                            ColorPipStack(colors: validation.distinctColors, pipSize: 10)
+                            Text(activeSection == .main ? "\(validation.mainDeckCount)/50" : "\(activeSection.displayName) (\(deck.totalCount(in: activeSection)))")
+                                .font(.subheadline.weight(.bold).monospacedDigit())
+                                .accessibleNumericTransition()
+                                .foregroundStyle(
+                                    activeSection == .main
+                                        ? (validation.mainDeckCount == 50 ? Color.primary : Color.orange)
+                                        : Color.primary
+                                )
+                            Circle()
+                                .fill(validation.isTournamentLegal ? Color.green : Color.orange)
+                                .frame(width: 7, height: 7)
+                                .accessibilityHidden(true)
                         }
                     }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { showingAddCardsSheet = false }
+                            .fontWeight(.semibold)
+                    }
+                }
             }
         }
         .sheet(item: $detailPresentation) { item in
@@ -124,6 +180,36 @@ struct DeckBuilderView: View {
         .sheet(item: $variantTargetCard) { card in
             VariantPickerSheet(deck: deck, card: card, section: activeSection)
         }
+        .overlay(alignment: .bottom) {
+            if let undo = removedUndo {
+                HStack(spacing: 10) {
+                    Image(systemName: "trash")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text("Removed \(undo.quantity)× \(undo.card.name)")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                    Button("Undo") {
+                        restoreRemovedEntry(undo)
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.accentColor)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .glassEffect(.regular, in: Capsule())
+                .padding(.bottom, 14)
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                .task(id: undo.id) {
+                    try? await Task.sleep(for: .seconds(4))
+                    if removedUndo?.id == undo.id {
+                        withReducedMotionAwareAnimation(reduceMotion) {
+                            removedUndo = nil
+                        }
+                    }
+                }
+            }
+        }
         .onAppear {
             refreshDerivedStats()
         }
@@ -133,12 +219,87 @@ struct DeckBuilderView: View {
         .onChange(of: catalog.isLoaded) {
             refreshDerivedStats()
         }
+        .onChange(of: activeSection) {
+            refreshGroupedSections()
+        }
+        .onChange(of: groupingRaw) {
+            refreshGroupedSections()
+        }
+        .onChange(of: deck.safeSnapshots.count) {
+            refreshUnsavedIndicator()
+        }
     }
 
     private func refreshDerivedStats() {
         let resolved = deck.resolvedEntries(using: catalog)
         cachedValidation = DeckValidator.validate(entries: resolved)
         cachedAnalytics = DeckAnalytics.analyze(entries: resolved)
+        refreshGroupedSections()
+        refreshUnsavedIndicator()
+    }
+
+    private func refreshUnsavedIndicator() {
+        guard let latest = deck.safeSnapshots.last else {
+            hasUnsavedSnapshotChanges = false
+            return
+        }
+        let diff = DeckDiffEngine.diff(
+            from: latest.decodedEntries,
+            to: deck.snapshotEntries,
+            cardNameLookup: { catalog.card(for: $0)?.name ?? $0 }
+        )
+        hasUnsavedSnapshotChanges = !diff.isEmpty
+    }
+
+    private func refreshGroupedSections() {
+        cachedGroups = computeGroupedSections()
+    }
+
+    private func removeEntryWithUndo(_ entry: DeckEntry, card: Card, variant: CardVariant) {
+        let undo = RemovedEntryUndo(
+            card: card,
+            variant: variant,
+            quantity: entry.quantity,
+            section: entry.section,
+            previousCoverCode: deck.coverCardCode,
+            previousCoverVariantID: deck.coverVariantID
+        )
+        deck.removeEntry(entry, in: modelContext)
+        withReducedMotionAwareAnimation(reduceMotion) {
+            removedUndo = undo
+        }
+    }
+
+    private func restoreRemovedEntry(_ undo: RemovedEntryUndo) {
+        deck.addCard(
+            undo.card,
+            variant: undo.variant,
+            quantity: undo.quantity,
+            section: undo.section,
+            in: modelContext
+        )
+        if let prevCode = undo.previousCoverCode {
+            deck.coverCardCode = prevCode
+            deck.coverVariantID = undo.previousCoverVariantID
+        }
+        withReducedMotionAwareAnimation(reduceMotion) {
+            removedUndo = nil
+        }
+    }
+
+    private func jumpToMatchingPilots(for unit: Card) {
+        browserFilter.clearFilters(keepSectionScope: true)
+        browserFilter.types = [.pilot]
+        if let firstReq = unit.link.pilots.first ?? unit.link.traits.first {
+            browserFilter.searchText = firstReq
+            browserOnlyLinks = false
+        } else {
+            browserOnlyLinks = true
+        }
+        activeSection = .main
+        if horizontalSizeClass != .regular {
+            showingAddCardsSheet = true
+        }
     }
 
     private var deckListPane: some View {
@@ -185,7 +346,7 @@ struct DeckBuilderView: View {
                     }
                 }
 
-                if sectionEntries.isEmpty {
+                if cachedGroups.isEmpty || cachedGroups.allSatisfy({ $0.items.isEmpty }) {
                     Section {
                         ContentUnavailableView {
                             Label("No \(activeSection.displayName) Cards", systemImage: "plus.rectangle.on.rectangle")
@@ -193,10 +354,13 @@ struct DeckBuilderView: View {
                             let hint = horizontalSizeClass == .regular
                                 ? String(localized: "Use the + button on any card in the browser on the right to add it.")
                                 : String(localized: "Tap Add Cards to browse and add cards to \(activeSection.displayName).")
-                            if activeSection == .main {
+                            switch activeSection {
+                            case .main:
                                 Text("50 Main Deck cards · Max 2 Colors · Up to 4 copies per card.\n\(hint)")
-                            } else {
-                                Text(hint)
+                            case .resource:
+                                Text("Optional: leave empty to use generic table Resources, or add exactly 10 Resource cards.\n\(hint)")
+                            case .tokenEX:
+                                Text("Optional reference area for EX Base, EX Resource, and Unit Tokens deployed by your Main Deck.\n\(hint)")
                             }
                         } actions: {
                             if horizontalSizeClass != .regular {
@@ -208,14 +372,16 @@ struct DeckBuilderView: View {
                         }
                     }
                 } else {
-                    ForEach(groupedSections, id: \.title) { group in
+                    ForEach(cachedGroups, id: \.title) { group in
                         Section {
                             ForEach(group.items, id: \.entry.id) { item in
+                                let totalForCode = deck.totalQuantity(for: item.card.code, in: activeSection)
                                 DeckEntryRow(
                                     deck: deck,
                                     entry: item.entry,
                                     card: item.card,
                                     variant: item.variant,
+                                    totalCopiesForCode: totalForCode,
                                     isOverCopyLimit: validation.overCopyLimitCodes[item.card.code] != nil,
                                     isOrphanLinkUnit: orphanLinkCodes.contains(item.card.code),
                                     onInspect: {
@@ -225,8 +391,40 @@ struct DeckBuilderView: View {
                                             section: activeSection
                                         )
                                     },
-                                    onPickVariant: { variantTargetCard = item.card }
+                                    onPickVariant: { variantTargetCard = item.card },
+                                    onRemoveWithUndo: {
+                                        removeEntryWithUndo(item.entry, card: item.card, variant: item.variant)
+                                    },
+                                    onFindPilots: {
+                                        jumpToMatchingPilots(for: item.card)
+                                    }
                                 )
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button(role: .destructive) {
+                                        removeEntryWithUndo(item.entry, card: item.card, variant: item.variant)
+                                    } label: {
+                                        Label("Remove", systemImage: "trash")
+                                    }
+                                    if item.card.variants.count > 1 {
+                                        Button {
+                                            variantTargetCard = item.card
+                                        } label: {
+                                            Label("Artwork", systemImage: "photo.stack")
+                                        }
+                                        .tint(.indigo)
+                                    }
+                                }
+                                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                    if activeSection == .main && totalForCode < DeckValidationReport.maxCopiesPerCardCode {
+                                        let delta = DeckValidationReport.maxCopiesPerCardCode - totalForCode
+                                        Button {
+                                            deck.setQuantity(for: item.entry, quantity: item.entry.quantity + delta, in: modelContext)
+                                        } label: {
+                                            Label("Fill to 4×", systemImage: "4.circle.fill")
+                                        }
+                                        .tint(.blue)
+                                    }
+                                }
                             }
                         } header: {
                             HStack {
@@ -258,6 +456,24 @@ struct DeckBuilderView: View {
                     ValidityBadge(report: validation, showsDisclosureIndicator: true)
                 }
                 .buttonStyle(.plain)
+
+                if hasUnsavedSnapshotChanges, let onOpenVersions {
+                    Button(action: onOpenVersions) {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(Color.accentColor)
+                                .frame(width: 6, height: 6)
+                            Text("Save v\(deck.currentVersionNumber)")
+                                .font(.caption2.weight(.bold).monospacedDigit())
+                        }
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Color.accentColor.opacity(0.14), in: Capsule())
+                        .foregroundStyle(Color.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Save unsaved changes as version \(deck.currentVersionNumber)")
+                }
 
                 Spacer()
 
@@ -313,7 +529,7 @@ struct DeckBuilderView: View {
 
                     if horizontalSizeClass != .regular {
                         Button {
-                            withAnimation(.snappy(duration: 0.2)) {
+                            withReducedMotionAwareAnimation(reduceMotion) {
                                 showingCompactCurves.toggle()
                             }
                         } label: {
@@ -347,7 +563,7 @@ struct DeckBuilderView: View {
 
                 if activeSection == .main {
                     Menu {
-                        Picker("Group By", selection: $grouping) {
+                        Picker("Group By", selection: groupingBinding) {
                             ForEach(DeckGroupingMode.allCases) { mode in
                                 Text("Group by \(mode.localizedName)").tag(mode)
                             }
@@ -373,31 +589,32 @@ struct DeckBuilderView: View {
         var totalCount: Int { items.reduce(0) { $0 + $1.entry.quantity } }
     }
 
-    private var groupedSections: [EntryGroup] {
+    private func computeGroupedSections() -> [EntryGroup] {
+        let entries = sectionEntries
         guard activeSection == .main else {
-            return [EntryGroup(title: activeSection.displayName, items: sectionEntries)]
+            return entries.isEmpty ? [] : [EntryGroup(title: activeSection.displayName, items: entries)]
         }
 
         switch grouping {
         case .type:
-            let grouped = Dictionary(grouping: sectionEntries) { $0.card.primaryType }
+            let grouped = Dictionary(grouping: entries) { $0.card.primaryType }
             var groups: [EntryGroup] = CardType.mainDeckTypes.compactMap { type in
                 guard let items = grouped[type], !items.isEmpty else { return nil }
                 return EntryGroup(title: "\(type.displayName)s", items: items)
             }
             let knownTypes = Set(CardType.mainDeckTypes)
-            let otherItems = sectionEntries.filter { !knownTypes.contains($0.card.primaryType) }
+            let otherItems = entries.filter { !knownTypes.contains($0.card.primaryType) }
             if !otherItems.isEmpty {
                 groups.append(EntryGroup(title: String(localized: "Other Cards"), items: otherItems))
             }
             return groups
         case .level:
-            let grouped = Dictionary(grouping: sectionEntries) { $0.card.level }
+            let grouped = Dictionary(grouping: entries) { $0.card.level }
             return grouped.keys.sorted().map { level in
                 EntryGroup(title: String(localized: "Level \(level)"), items: grouped[level] ?? [])
             }
         case .cost:
-            let grouped = Dictionary(grouping: sectionEntries) { $0.card.cost }
+            let grouped = Dictionary(grouping: entries) { $0.card.cost }
             return grouped.keys.sorted().map { cost in
                 EntryGroup(title: String(localized: "Cost \(cost)"), items: grouped[cost] ?? [])
             }
@@ -454,13 +671,20 @@ private struct DeckEntryRow: View {
     let entry: DeckEntry
     let card: Card
     let variant: CardVariant
+    let totalCopiesForCode: Int
     let isOverCopyLimit: Bool
     var isOrphanLinkUnit: Bool = false
     let onInspect: () -> Void
     let onPickVariant: () -> Void
+    let onRemoveWithUndo: () -> Void
+    let onFindPilots: () -> Void
 
     @State private var hapticCount = 0
     @State private var showingOrphanLinkTip = false
+
+    private var atMainCopyCap: Bool {
+        entry.section == .main && totalCopiesForCode >= DeckValidationReport.maxCopiesPerCardCode
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -503,9 +727,20 @@ private struct DeckEntryRow: View {
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
                                             .fixedSize(horizontal: false, vertical: true)
+                                        Button {
+                                            showingOrphanLinkTip = false
+                                            onFindPilots()
+                                        } label: {
+                                            Label("Find Matching Pilots", systemImage: "magnifyingglass")
+                                                .font(.caption.weight(.semibold))
+                                                .frame(maxWidth: .infinity)
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .tint(.orange)
+                                        .controlSize(.small)
                                     }
                                     .padding(12)
-                                    .frame(maxWidth: 240)
+                                    .frame(maxWidth: 250)
                                     .presentationCompactAdaptation(.popover)
                                 }
                             }
@@ -555,12 +790,17 @@ private struct DeckEntryRow: View {
 
             HStack(spacing: 4) {
                 Button {
-                    deck.setQuantity(for: entry, quantity: entry.quantity - 1, in: modelContext)
+                    if entry.quantity <= 1 {
+                        onRemoveWithUndo()
+                    } else {
+                        deck.setQuantity(for: entry, quantity: entry.quantity - 1, in: modelContext)
+                    }
                     hapticCount += 1
                 } label: {
                     Image(systemName: "minus.circle.fill")
                         .font(.title3)
                         .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
@@ -568,7 +808,7 @@ private struct DeckEntryRow: View {
 
                 Text("\(entry.quantity)")
                     .font(.subheadline.weight(.bold).monospacedDigit())
-                    .contentTransition(.numericText())
+                    .accessibleNumericTransition()
                     .frame(minWidth: 18)
                     .foregroundStyle(isOverCopyLimit ? .red : .primary)
 
@@ -579,9 +819,11 @@ private struct DeckEntryRow: View {
                     Image(systemName: "plus.circle.fill")
                         .font(.title3)
                         .frame(width: 40, height: 40)
-                        .foregroundStyle(Color.accentColor)
+                        .contentShape(Rectangle())
+                        .foregroundStyle(atMainCopyCap ? Color.secondary.opacity(0.3) : Color.accentColor)
                 }
                 .buttonStyle(.plain)
+                .disabled(atMainCopyCap)
                 .accessibilityLabel("Add 1 copy of \(card.name)")
             }
         }
@@ -590,6 +832,15 @@ private struct DeckEntryRow: View {
         .contextMenu {
             Button(action: onInspect) {
                 Label("Details & Artwork", systemImage: "info.circle")
+            }
+            if entry.section == .main && totalCopiesForCode < DeckValidationReport.maxCopiesPerCardCode {
+                let delta = DeckValidationReport.maxCopiesPerCardCode - totalCopiesForCode
+                Button {
+                    deck.setQuantity(for: entry, quantity: entry.quantity + delta, in: modelContext)
+                    hapticCount += 1
+                } label: {
+                    Label("Fill to 4× Playset", systemImage: "4.circle")
+                }
             }
             if card.variants.count > 1 {
                 Button(action: onPickVariant) {
@@ -604,7 +855,7 @@ private struct DeckEntryRow: View {
                 Label("Set as Deck Cover", systemImage: "star")
             }
             Button(role: .destructive) {
-                deck.removeEntry(entry, in: modelContext)
+                onRemoveWithUndo()
             } label: {
                 Label("Remove from Deck", systemImage: "trash")
             }
@@ -618,13 +869,14 @@ struct DeckCardBrowserPane: View {
 
     let deck: Deck
     let section: DeckSection
+    @Binding var filter: CardFilter
+    @Binding var onlyLinksWithDeck: Bool
 
-    @State private var filter = CardFilter()
     @State private var displayedCards: [Card] = []
     @State private var lastSearchText = ""
     @State private var showingFilters = false
-    @State private var onlyLinksWithDeck = false
     @State private var detailCard: Card?
+    @State private var variantCard: Card?
     @State private var hapticCount = 0
 
     private var effectiveFilter: CardFilter {
@@ -645,6 +897,7 @@ struct DeckCardBrowserPane: View {
                         .foregroundStyle(.secondary)
                     TextField("Search \(section.displayName)...", text: $filter.searchText)
                         .textFieldStyle(.plain)
+                        .submitLabel(.search)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                     if !filter.searchText.isEmpty {
@@ -653,12 +906,15 @@ struct DeckCardBrowserPane: View {
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(.secondary)
+                                .frame(minWidth: 32, minHeight: 32)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Clear search")
                     }
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 7)
+                .padding(.vertical, 5)
                 .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 Button {
@@ -672,7 +928,7 @@ struct DeckCardBrowserPane: View {
                         }
                     }
                     .padding(.horizontal, 9)
-                    .padding(.vertical, 7)
+                    .padding(.vertical, 8)
                     .background(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .fill(filter.isActive ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.12))
@@ -680,6 +936,7 @@ struct DeckCardBrowserPane: View {
                     .foregroundStyle(filter.isActive ? Color.accentColor : Color.primary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(filter.activeFilterCount > 0 ? "Filters, \(filter.activeFilterCount) active" : "Filters")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -725,6 +982,8 @@ struct DeckCardBrowserPane: View {
                                 )
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("\(color.localizedName) filter")
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
 
                         ForEach(CardType.mainDeckTypes) { type in
@@ -742,6 +1001,7 @@ struct DeckCardBrowserPane: View {
                                     )
                             }
                             .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
 
                         Button {
@@ -757,6 +1017,7 @@ struct DeckCardBrowserPane: View {
                                 )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(onlyLinksWithDeck ? .isSelected : [])
 
                         if filter.isActive || onlyLinksWithDeck {
                             Button("Clear") {
@@ -794,10 +1055,20 @@ struct DeckCardBrowserPane: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+            let qtyByCode = Dictionary(
+                deck.entries(in: section).map { ($0.cardCode, $0.quantity) },
+                uniquingKeysWith: +
+            )
+            let deckColorSet = Set(deck.activeColors(using: catalog))
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(displayedCards) { card in
-                        let currentQty = deck.totalQuantity(for: card.code, in: section)
+                        let currentQty = qtyByCode[card.code] ?? 0
+                        let atCap = section == .main && currentQty >= DeckValidationReport.maxCopiesPerCardCode
+                        let isThirdColor = section == .main
+                            && deckColorSet.count >= DeckValidationReport.maxColors
+                            && card.color.map { !deckColorSet.contains($0) } == true
+                            && currentQty == 0
                         VStack(alignment: .leading, spacing: 5) {
                             // Consistent rule: tapping the card ALWAYS opens CardDetailSheet (with deck controls & artwork picker)
                             Button {
@@ -810,6 +1081,7 @@ struct DeckCardBrowserPane: View {
                                             size: .medium,
                                             cornerRadius: 8
                                         )
+                                        .opacity(isThirdColor ? 0.55 : 1.0)
                                         if card.variants.count > 1 {
                                             Text("+\(card.variants.count - 1)")
                                                 .font(.caption2.weight(.bold).monospacedDigit())
@@ -851,17 +1123,18 @@ struct DeckCardBrowserPane: View {
                                 } label: {
                                     Image(systemName: "minus")
                                         .font(.caption.weight(.bold))
-                                        .frame(maxWidth: .infinity, minHeight: 34)
+                                        .frame(maxWidth: .infinity, minHeight: 40)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(currentQty > 0 ? Color.primary : Color.secondary.opacity(0.3))
                                 .disabled(currentQty == 0)
                                 .accessibilityLabel("Remove 1 copy of \(card.name)")
 
-                                Text("\(currentQty)")
+                                Text(section == .main && atCap ? "\(currentQty)/4" : "\(currentQty)")
                                     .font(.caption.weight(.bold).monospacedDigit())
-                                    .contentTransition(.numericText())
-                                    .frame(minWidth: 22)
+                                    .accessibleNumericTransition()
+                                    .frame(minWidth: 24)
                                     .foregroundStyle(
                                         section == .main && currentQty > 4
                                             ? Color.red
@@ -874,25 +1147,59 @@ struct DeckCardBrowserPane: View {
                                 } label: {
                                     Image(systemName: "plus")
                                         .font(.caption.weight(.bold))
-                                        .frame(maxWidth: .infinity, minHeight: 34)
+                                        .frame(maxWidth: .infinity, minHeight: 40)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(atCap ? Color.secondary.opacity(0.3) : Color.accentColor)
+                                .disabled(atCap)
                                 .accessibilityLabel("Add 1 copy of \(card.name)")
                             }
                             .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .contextMenu {
+                            if section == .main && currentQty < DeckValidationReport.maxCopiesPerCardCode {
+                                let delta = DeckValidationReport.maxCopiesPerCardCode - currentQty
+                                Button {
+                                    deck.addCard(card, quantity: delta, section: section, in: modelContext)
+                                    hapticCount += 1
+                                } label: {
+                                    Label(
+                                        currentQty == 0 ? String(localized: "Add Playset (4×)") : String(localized: "Fill to 4× (+\(delta))"),
+                                        systemImage: "4.circle"
+                                    )
+                                }
+                            }
+                            if card.variants.count > 1 {
+                                Button {
+                                    variantCard = card
+                                } label: {
+                                    Label("Choose Artwork", systemImage: "photo.stack")
+                                }
+                            }
+                            if currentQty > 0 {
+                                Button(role: .destructive) {
+                                    for entry in deck.entries(in: section) where entry.cardCode == card.code {
+                                        deck.removeEntry(entry, in: modelContext)
+                                    }
+                                    hapticCount += 1
+                                } label: {
+                                    Label("Remove All", systemImage: "trash")
+                                }
+                            }
                         }
                     }
                 }
                 .padding(12)
             }
+            .scrollDismissesKeyboard(.interactively)
             }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: hapticCount)
         .task(id: BrowserQueryKey(
             filter: effectiveFilter,
             onlyLinksWithDeck: onlyLinksWithDeck,
-            deckUpdatedAt: deck.updatedAt,
+            deckUpdatedAt: onlyLinksWithDeck ? deck.updatedAt : .distantPast,
             isLoaded: catalog.isLoaded
         )) {
             guard catalog.isLoaded else {
@@ -912,6 +1219,9 @@ struct DeckCardBrowserPane: View {
         }
         .sheet(item: $detailCard) { card in
             CardDetailSheet(card: card, deckContext: (deck, section))
+        }
+        .sheet(item: $variantCard) { card in
+            VariantPickerSheet(deck: deck, card: card, section: section)
         }
     }
 

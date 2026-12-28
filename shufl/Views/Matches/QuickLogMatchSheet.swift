@@ -34,6 +34,8 @@ struct QuickLogMatchSheet: View {
     @State private var newSessionName = ""
     @State private var newSessionLocation = ""
     @State private var hasHydrated = false
+    @State private var showMoreDetails = false
+    @State private var saveHapticCount = 0
 
     private var selectedDeck: Deck? {
         if let id = selectedDeckID {
@@ -164,7 +166,7 @@ struct QuickLogMatchSheet: View {
                         }
                     }
 
-                    TextField("Opponent's deck (e.g. Blue/White Wing, Zeon Rush)", text: $opponentArchetype)
+                    TextField("Deck name (optional — colors alone work too)", text: $opponentArchetype)
 
                     if !archetypeSuggestions.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -172,6 +174,12 @@ struct QuickLogMatchSheet: View {
                                 ForEach(archetypeSuggestions, id: \.self) { suggestion in
                                     Button(suggestion) {
                                         opponentArchetype = suggestion
+                                        if let matched = existingMatches.first(where: {
+                                            $0.opponentArchetype.caseInsensitiveCompare(suggestion) == .orderedSame
+                                                && !$0.opponentColors.isEmpty
+                                        }) {
+                                            opponentColors = Set(matched.opponentColors)
+                                        }
                                     }
                                     .font(.caption.weight(.medium))
                                     .padding(.horizontal, 10)
@@ -193,84 +201,89 @@ struct QuickLogMatchSheet: View {
                         }
                     }
 
-                    HStack {
-                        Picker("Session / Event", selection: $selectedSessionID) {
-                            Text("None").tag(UUID?.none)
-                            ForEach(sessions) { session in
-                                Text(session.displayName).tag(Optional(session.id))
-                            }
-                        }
-                        Button {
-                            newSessionName = ""
-                            newSessionLocation = ""
-                            showingNewSession = true
-                        } label: {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.title3)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .foregroundStyle(Color.accentColor)
-                        .accessibilityLabel("Create new session")
-                    }
-
-                    if !deckCardsForMVP.isEmpty {
-                        Picker("Key / MVP Card", selection: $keyCardCode) {
-                            Text("None").tag(String?.none)
-                            ForEach(deckCardsForMVP) { card in
-                                Text("\(card.name) (\(card.code))").tag(Optional(card.code))
-                            }
-                        }
-                    }
-
-                    if let deck = selectedDeck, !deck.safeSnapshots.isEmpty {
-                        Stepper("Deck Version: v\(deckVersionNumber)", value: $deckVersionNumber, in: 1...max(deck.currentVersionNumber, 1))
-                    }
-
-                    Picker("Deciding Factor", selection: $decidingFactor) {
-                        Text("None").tag(MatchDecidingFactor?.none)
-                        ForEach(MatchDecidingFactor.allCases) { factor in
-                            Label(factor.displayName, systemImage: factor.systemImage).tag(Optional(factor))
-                        }
-                    }
-
                     TextField("Notes (misplays, key turns, tech cards...)", text: $notes, axis: .vertical)
                         .lineLimit(2...5)
-                }
 
-                Section {
-                    Toggle(isOn: $isRulesDispute) {
-                        Label("Flag as Irregular Game", systemImage: "exclamationmark.shield")
-                    }
-                    .tint(.orange)
+                    DisclosureGroup("More Details (Optional)", isExpanded: $showMoreDetails) {
+                        HStack {
+                            Picker("Session / Event", selection: $selectedSessionID) {
+                                Text("None").tag(UUID?.none)
+                                ForEach(sessions) { session in
+                                    Text(session.displayName).tag(Optional(session.id))
+                                }
+                            }
+                            Button {
+                                newSessionName = ""
+                                newSessionLocation = ""
+                                showingNewSession = true
+                            } label: {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.title3)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityLabel("Create new session")
+                        }
 
-                    if isRulesDispute {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(MatchRecord.rulesDisputePresets, id: \.self) { preset in
-                                    let isSelected = rulesDisputeReason == preset
-                                    Button(preset) {
-                                        rulesDisputeReason = isSelected ? "" : preset
-                                    }
-                                    .font(.caption.weight(.medium))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .foregroundStyle(isSelected ? .white : .orange)
-                                    .background(
-                                        Capsule().fill(isSelected ? Color.orange : Color.orange.opacity(0.14))
-                                    )
-                                    .buttonStyle(.borderless)
+                        if !deckCardsForMVP.isEmpty {
+                            Picker("Key / MVP Card", selection: $keyCardCode) {
+                                Text("None").tag(String?.none)
+                                ForEach(deckCardsForMVP) { card in
+                                    Text("\(card.name) (\(card.code))").tag(Optional(card.code))
                                 }
                             }
                         }
 
-                        TextField("What happened? (optional)", text: $rulesDisputeReason)
+                        if let deck = selectedDeck, !deck.safeSnapshots.isEmpty {
+                            Stepper("Deck Version: v\(deckVersionNumber)", value: $deckVersionNumber, in: 1...max(deck.currentVersionNumber, 1))
+                        }
+
+                        Picker("Deciding Factor", selection: $decidingFactor) {
+                            Text("None").tag(MatchDecidingFactor?.none)
+                            ForEach(MatchDecidingFactor.allCases) { factor in
+                                Label(factor.displayName, systemImage: factor.systemImage).tag(Optional(factor))
+                            }
+                        }
+
+                        Toggle(isOn: $isRulesDispute) {
+                            Label("Flag as Irregular Game", systemImage: "exclamationmark.shield")
+                        }
+                        .tint(.orange)
+
+                        if isRulesDispute {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(MatchRecord.rulesDisputePresets, id: \.self) { preset in
+                                        let isSelected = rulesDisputeReason == preset
+                                        Button(preset) {
+                                            rulesDisputeReason = isSelected ? "" : preset
+                                        }
+                                        .font(.caption.weight(.medium))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .foregroundStyle(isSelected ? .white : .orange)
+                                        .background(
+                                            Capsule().fill(isSelected ? Color.orange : Color.orange.opacity(0.14))
+                                        )
+                                        .buttonStyle(.borderless)
+                                    }
+                                }
+                            }
+
+                            TextField("What happened? (optional)", text: $rulesDisputeReason)
+
+                            Text("Flagged games stay in your match history and sessions, but are excluded from deck win rate stats by default.")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                } footer: {
-                    Text("Flagged games stay in your match history and sessions, but are excluded from deck win rate stats by default.")
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
+            .sensoryFeedback(.selection, trigger: outcome)
+            .sensoryFeedback(.success, trigger: saveHapticCount)
             .navigationTitle(editingRecord == nil ? "Log Match" : "Edit Match")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -317,15 +330,23 @@ struct QuickLogMatchSheet: View {
                     isRulesDispute = record.isRulesDispute
                     rulesDisputeReason = record.rulesDisputeReason
                     notes = record.notes
+                    showMoreDetails = (record.session != nil || record.keyCardCode != nil || record.decidingFactor != nil || record.isRulesDispute)
                 } else {
                     if selectedDeckID == nil {
                         let initial = preselectedDeck ?? decks.first
                         selectedDeckID = initial?.id
                         deckVersionNumber = initial?.currentVersionNumber ?? 1
                     }
-                    if selectedSessionID == nil, let preselectedSession {
-                        selectedSessionID = preselectedSession.id
-                        context = preselectedSession.context
+                    if selectedSessionID == nil {
+                        if let preselectedSession {
+                            selectedSessionID = preselectedSession.id
+                            context = preselectedSession.context
+                            showMoreDetails = true
+                        } else if let latest = sessions.first,
+                                  Date().timeIntervalSince(latest.date) <= 24 * 60 * 60 {
+                            selectedSessionID = latest.id
+                            context = latest.context
+                        }
                     }
                 }
                 Task { @MainActor in
@@ -369,6 +390,8 @@ struct QuickLogMatchSheet: View {
             existing.isRulesDispute = isRulesDispute
             existing.rulesDisputeReason = isRulesDispute ? rulesDisputeReason.trimmingCharacters(in: .whitespacesAndNewlines) : ""
             existing.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+            try? modelContext.save()
+            saveHapticCount += 1
             dismiss()
             return
         }
@@ -378,7 +401,7 @@ struct QuickLogMatchSheet: View {
         let deckNameSnapshot = deck?.name ?? (trimmedQuick.isEmpty ? String(localized: "Quick Match") : trimmedQuick)
         let record = MatchRecord(
             deckNameSnapshot: deckNameSnapshot,
-            deckVersionNumber: deck?.currentVersionNumber ?? 1,
+            deckVersionNumber: deck != nil ? deckVersionNumber : 1,
             outcome: outcome,
             turnOrder: turnOrder,
             opponentColors: orderedColors,
@@ -396,6 +419,8 @@ struct QuickLogMatchSheet: View {
         record.deck = deck
         record.session = selectedSession
         deck?.updatedAt = Date()
+        try? modelContext.save()
+        saveHapticCount += 1
         dismiss()
     }
 }

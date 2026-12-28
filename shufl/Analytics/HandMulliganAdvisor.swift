@@ -177,6 +177,27 @@ nonisolated struct HandEvaluation: Hashable, Sendable {
 nonisolated enum HandMulliganAdvisor {
     private static let mulliganSampleCount = 1_500
 
+    /// Fast single-pass screening score (no 3,000 redraw samples) for active-learning Smart Hands selection.
+    static func quickScreeningScore(
+        hand: [Card],
+        unseenPool: [Card],
+        goingFirst: Bool,
+        context: HandAdvisorContext
+    ) -> Int {
+        guard !hand.isEmpty else { return 0 }
+        let fullDeck = hand + unseenPool
+        let compiled = CompiledDeckTable(cards: fullDeck, context: context)
+        let handFast = hand.map { compiled.encode($0) }
+        let unseenFast = unseenPool.map { compiled.encode($0) }
+        let poolStats = compiled.poolStats(for: unseenFast, goingFirst: goingFirst)
+        return scoreHandCore(
+            hand: handFast[...],
+            poolStats: poolStats,
+            goingFirst: goingFirst,
+            speedProfile: context.speedProfile
+        ).total
+    }
+
     /// Evaluates a 5-card opening hand strictly from visible info (`hand` + `unseenPool`),
     /// NEVER inspecting which 6 cards are face-down Shields.
     static func evaluate(

@@ -107,6 +107,7 @@ struct AnalyticsOddsTab: View {
 
     @State private var calcGoingFirst = true
     @State private var calcMinCopies = 1
+    @State private var selectedOddsPointLabel: String? = nil
 
     private var mainUniqueCards: [CardCount] {
         var map: [String: (Card, Int)] = [:]
@@ -211,7 +212,7 @@ struct AnalyticsOddsTab: View {
                 if let synergy = report.linkSynergy.unitSynergies.first(where: { $0.unit.code == selectedComboUnitCode }) ?? report.linkSynergy.unitSynergies.first {
                     let levelPoints: [TurnProbability] = (1...max(6, synergy.targetLinkLevel)).map { level in
                         let seen = HypergeometricMath.cardsSeenForLevel(level, goingFirst: calcGoingFirst, population: deckSize)
-                        let lbl = level == synergy.targetLinkLevel ? "Lv.\(level) ★" : "Lv.\(level)"
+                        let lbl = "Lv.\(level)"
                         let p = HypergeometricMath.comboProbability(
                             population: deckSize,
                             groupA: synergy.unitCopies,
@@ -228,7 +229,7 @@ struct AnalyticsOddsTab: View {
                     }
                     let comparisonPoints: [TurnProbability] = (1...max(6, synergy.targetLinkLevel)).map { level in
                         let seen = HypergeometricMath.cardsSeenForLevel(level, goingFirst: !calcGoingFirst, population: deckSize)
-                        let lbl = level == synergy.targetLinkLevel ? "Lv.\(level) ★" : "Lv.\(level)"
+                        let lbl = "Lv.\(level)"
                         let p = HypergeometricMath.comboProbability(
                             population: deckSize,
                             groupA: synergy.unitCopies,
@@ -247,7 +248,8 @@ struct AnalyticsOddsTab: View {
                         deckSize: deckSize,
                         curve: levelPoints,
                         comparisonCurve: comparisonPoints,
-                        showCurveControls: false
+                        showCurveControls: false,
+                        highlightLevelLabel: "Lv.\(synergy.targetLinkLevel)"
                     )
                 }
             } else {
@@ -338,6 +340,13 @@ struct AnalyticsOddsTab: View {
             }
             if let firstCost = deckCosts.first, !deckCosts.contains(costTarget) {
                 costTarget = firstCost
+            }
+            // If deck has 0 Pilots, auto-switch default preset so Odds doesn't open on 0/50
+            if activePreset == .anyPilot && criteriaMatchedCards.isEmpty {
+                activePreset = .earlyLevel
+                typeFilter = nil
+                levelComparison = .atMost
+                levelTarget = 3
             }
         }
     }
@@ -729,10 +738,11 @@ struct AnalyticsOddsTab: View {
     }
 
     private struct OddsSeriesPoint: Identifiable {
-        let label: String
+        let axisLabel: String
+        let detailLabel: String
         let series: String
         let probability: Double
-        var id: String { "\(series)-\(label)" }
+        var id: String { "\(series)-\(axisLabel)" }
     }
 
     private func probabilityOutputBlock(
@@ -744,17 +754,39 @@ struct AnalyticsOddsTab: View {
         deckSize: Int,
         curve: [TurnProbability],
         comparisonCurve: [TurnProbability]?,
-        showCurveControls: Bool
+        showCurveControls: Bool,
+        highlightLevelLabel: String? = nil
     ) -> some View {
         let primarySeriesName = calcGoingFirst ? String(localized: "Going 1st") : String(localized: "Going 2nd (EX)")
         let secondarySeriesName = calcGoingFirst ? String(localized: "Going 2nd (EX)") : String(localized: "Going 1st")
+        let useLevelAxis = (comparisonCurve != nil)
         let chartSeries: [OddsSeriesPoint] = {
-            var rows = curve.map { OddsSeriesPoint(label: $0.label, series: primarySeriesName, probability: $0.probability * 100) }
+            var rows = curve.map {
+                OddsSeriesPoint(
+                    axisLabel: useLevelAxis ? "Lv.\($0.effectiveLevel)" : $0.label,
+                    detailLabel: $0.label,
+                    series: primarySeriesName,
+                    probability: $0.probability * 100
+                )
+            }
             if let comp = comparisonCurve {
-                rows.append(contentsOf: comp.map { OddsSeriesPoint(label: $0.label, series: secondarySeriesName, probability: $0.probability * 100) })
+                rows.append(contentsOf: comp.map {
+                    OddsSeriesPoint(
+                        axisLabel: useLevelAxis ? "Lv.\($0.effectiveLevel)" : $0.label,
+                        detailLabel: $0.label,
+                        series: secondarySeriesName,
+                        probability: $0.probability * 100
+                    )
+                })
             }
             return rows
         }()
+        let selectedPrimary = selectedOddsPointLabel.flatMap { lbl in
+            chartSeries.first(where: { $0.series == primarySeriesName && $0.axisLabel == lbl })
+        }
+        let selectedSecondary = selectedOddsPointLabel.flatMap { lbl in
+            chartSeries.first(where: { $0.series == secondarySeriesName && $0.axisLabel == lbl })
+        }
 
         return VStack(alignment: .leading, spacing: 10) {
             Text(takeaway)
@@ -831,24 +863,64 @@ struct AnalyticsOddsTab: View {
                     .foregroundStyle(.green)
             }
 
-            Chart(chartSeries) { point in
-                LineMark(
-                    x: .value("Point", point.label),
-                    y: .value("Probability", point.probability)
-                )
-                .foregroundStyle(by: .value("Turn Order", point.series))
-                .lineStyle(StrokeStyle(
-                    lineWidth: point.series == primarySeriesName ? 2.5 : 1.75,
-                    dash: point.series == primarySeriesName ? [] : [5, 4]
-                ))
-                .interpolationMethod(.monotone)
+            if let selPrimary = selectedPrimary {
+                HStack(spacing: 8) {
+                    Text(selPrimary.axisLabel)
+                        .font(.caption.weight(.bold).monospacedDigit())
+                    Text("\(primarySeriesName): \(String(format: "%.1f%%", selPrimary.probability))")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(calcGoingFirst ? .blue : .teal)
+                    if let selSec = selectedSecondary {
+                        let diff = selPrimary.probability - selSec.probability
+                        Text("\(secondarySeriesName): \(String(format: "%.1f%%", selSec.probability)) (\(diff >= 0 ? "+" : "")\(String(format: "%.1f", diff)) pp)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
 
-                if point.series == primarySeriesName {
-                    PointMark(
-                        x: .value("Point", point.label),
+            Chart {
+                RuleMark(y: .value("50%", 50))
+                    .foregroundStyle(.secondary.opacity(0.35))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+
+                if let highlight = highlightLevelLabel {
+                    RuleMark(x: .value("Link Level", highlight))
+                        .foregroundStyle(.orange.opacity(0.45))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                }
+
+                if let sel = selectedOddsPointLabel {
+                    RuleMark(x: .value("Selected", sel))
+                        .foregroundStyle(Color.accentColor.opacity(0.45))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5))
+                }
+
+                ForEach(chartSeries) { point in
+                    LineMark(
+                        x: .value("Point", point.axisLabel),
                         y: .value("Probability", point.probability)
                     )
                     .foregroundStyle(by: .value("Turn Order", point.series))
+                    .lineStyle(StrokeStyle(
+                        lineWidth: point.series == primarySeriesName ? 2.5 : 1.75,
+                        dash: point.series == primarySeriesName ? [] : [5, 4]
+                    ))
+                    .interpolationMethod(.monotone)
+
+                    if point.series == primarySeriesName {
+                        PointMark(
+                            x: .value("Point", point.axisLabel),
+                            y: .value("Probability", point.probability)
+                        )
+                        .foregroundStyle(by: .value("Turn Order", point.series))
+                        .symbol(point.axisLabel == highlightLevelLabel ? .diamond : .circle)
+                        .symbolSize(point.axisLabel == highlightLevelLabel ? 64 : 36)
+                    }
                 }
             }
             .chartForegroundStyleScale([
@@ -867,8 +939,41 @@ struct AnalyticsOddsTab: View {
                     }
                 }
             }
-            .chartLegend(position: .bottom)
-            .frame(height: 170)
+            .chartXSelection(value: $selectedOddsPointLabel)
+            .chartLegend(.hidden)
+            .frame(height: 175)
+
+            WrappingChipLayout(spacing: 12, lineSpacing: 4) {
+                HStack(spacing: 5) {
+                    Capsule()
+                        .fill(calcGoingFirst ? Color.blue : Color.teal)
+                        .frame(width: 14, height: 3)
+                    Text(primarySeriesName)
+                        .font(.caption2.weight(.semibold))
+                }
+                if comparisonCurve != nil {
+                    HStack(spacing: 5) {
+                        HStack(spacing: 2) {
+                            Capsule().fill(calcGoingFirst ? Color.teal : Color.blue).frame(width: 5, height: 2.5)
+                            Capsule().fill(calcGoingFirst ? Color.teal : Color.blue).frame(width: 5, height: 2.5)
+                        }
+                        Text(secondarySeriesName)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if highlightLevelLabel != nil {
+                    HStack(spacing: 4) {
+                        Image(systemName: "diamond.fill")
+                            .font(.system(size: 8))
+                            .foregroundStyle(.orange)
+                        Text("Link-ready Level")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6)], spacing: 6) {
                 ForEach(curve) { point in

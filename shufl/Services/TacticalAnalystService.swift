@@ -16,6 +16,30 @@ nonisolated enum BriefingSource: String, Hashable, Sendable {
     }
 }
 
+nonisolated enum AppleIntelligenceAvailability: Hashable, Sendable {
+    case available
+    case notEnabled
+    case modelDownloading
+    case unsupportedDevice
+
+    var isAvailable: Bool {
+        self == .available
+    }
+
+    var statusDescription: String {
+        switch self {
+        case .available:
+            String(localized: "Apple Intelligence is ready on this device to write a custom tactical summary.")
+        case .notEnabled:
+            String(localized: "Apple Intelligence is turned off in iOS Settings. Using Shufl's offline Smart Summary.")
+        case .modelDownloading:
+            String(localized: "Apple Intelligence model is still downloading on this device. Using offline Smart Summary for now.")
+        case .unsupportedDevice:
+            String(localized: "On-device Apple Intelligence is not supported on this device. Using Shufl's offline Smart Summary.")
+        }
+    }
+}
+
 nonisolated struct TacticalDeckBriefing: Hashable, Sendable {
     let archetypeSummary: String
     let strengths: [String]
@@ -26,6 +50,31 @@ nonisolated struct TacticalDeckBriefing: Hashable, Sendable {
     let matchupTakeaway: String?
     let source: BriefingSource
     let generatedAt: Date
+    let fallbackReason: String?
+
+    init(
+        archetypeSummary: String,
+        strengths: [String],
+        bottlenecks: [String],
+        mulliganGoingFirst: String,
+        mulliganGoingSecond: String,
+        tuningSuggestions: [String],
+        matchupTakeaway: String?,
+        source: BriefingSource,
+        generatedAt: Date,
+        fallbackReason: String? = nil
+    ) {
+        self.archetypeSummary = archetypeSummary
+        self.strengths = strengths
+        self.bottlenecks = bottlenecks
+        self.mulliganGoingFirst = mulliganGoingFirst
+        self.mulliganGoingSecond = mulliganGoingSecond
+        self.tuningSuggestions = tuningSuggestions
+        self.matchupTakeaway = matchupTakeaway
+        self.source = source
+        self.generatedAt = generatedAt
+        self.fallbackReason = fallbackReason
+    }
 }
 
 #if canImport(FoundationModels)
@@ -54,16 +103,69 @@ private struct GeneratedTacticalBriefing {
 }
 #endif
 
+private actor TacticalBriefingCache {
+    private let maxEntries = 16
+    private var storage: [String: TacticalDeckBriefing] = [:]
+    private var order: [String] = []
+
+    func get(_ key: String) -> TacticalDeckBriefing? {
+        guard let value = storage[key] else { return nil }
+        if let idx = order.firstIndex(of: key) {
+            order.remove(at: idx)
+            order.append(key)
+        }
+        return value
+    }
+
+    func set(_ value: TacticalDeckBriefing, for key: String) {
+        storage[key] = value
+        if let idx = order.firstIndex(of: key) {
+            order.remove(at: idx)
+        }
+        order.append(key)
+        while order.count > maxEntries {
+            let oldest = order.removeFirst()
+            storage.removeValue(forKey: oldest)
+        }
+    }
+}
+
 nonisolated enum TacticalAnalystService {
     private static let logger = Logger(subsystem: "shufl", category: "TacticalAnalyst")
+    private static let briefingCache = TacticalBriefingCache()
+
+    static func cachedBriefing(for key: String) async -> TacticalDeckBriefing? {
+        await briefingCache.get(key)
+    }
+
+    static func storeCachedBriefing(_ briefing: TacticalDeckBriefing, for key: String) async {
+        await briefingCache.set(briefing, for: key)
+    }
+
+    static var availability: AppleIntelligenceAvailability {
+        #if canImport(FoundationModels)
+        switch SystemLanguageModel.default.availability {
+        case .available:
+            return .available
+        case .unavailable(let reason):
+            switch reason {
+            case .appleIntelligenceNotEnabled:
+                return .notEnabled
+            case .modelNotReady:
+                return .modelDownloading
+            case .deviceNotEligible:
+                return .unsupportedDevice
+            @unknown default:
+                return .unsupportedDevice
+            }
+        }
+        #else
+        return .unsupportedDevice
+        #endif
+    }
 
     static var isAppleIntelligenceAvailable: Bool {
-        #if canImport(FoundationModels)
-        if case .available = SystemLanguageModel.default.availability {
-            return true
-        }
-        #endif
-        return false
+        availability.isAvailable
     }
 
     @concurrent
@@ -80,6 +182,8 @@ nonisolated enum TacticalAnalystService {
             synergy: synergy,
             tempoFirst: tempoFirst
         )
+
+        var fallbackNote: String? = nil
 
         #if canImport(FoundationModels)
         if case .available = SystemLanguageModel.default.availability {
@@ -180,13 +284,15 @@ nonisolated enum TacticalAnalystService {
                 // Propagate clean fallback without noisy log
             } catch let genError as LanguageModelSession.GenerationError {
                 logger.notice("FoundationModels generation error (\(String(describing: genError), privacy: .public)); falling back to deterministic engine.")
+                fallbackNote = String(localized: "On-device AI couldn't complete right now — showing Smart Summary instead.")
             } catch {
                 logger.notice("FoundationModels briefing fell back to deterministic engine: \(error.localizedDescription, privacy: .public)")
+                fallbackNote = String(localized: "On-device AI couldn't complete right now — showing Smart Summary instead.")
             }
         }
         #endif
 
-        return synthesizeDeterministic(
+        let deterministic = synthesizeDeterministic(
             deckName: deckName,
             analytics: analytics,
             synergy: synergy,
@@ -194,6 +300,21 @@ nonisolated enum TacticalAnalystService {
             tempoSecond: tempoSecond,
             matches: matches
         )
+        if let fallbackNote {
+            return TacticalDeckBriefing(
+                archetypeSummary: deterministic.archetypeSummary,
+                strengths: deterministic.strengths,
+                bottlenecks: deterministic.bottlenecks,
+                mulliganGoingFirst: deterministic.mulliganGoingFirst,
+                mulliganGoingSecond: deterministic.mulliganGoingSecond,
+                tuningSuggestions: deterministic.tuningSuggestions,
+                matchupTakeaway: deterministic.matchupTakeaway,
+                source: deterministic.source,
+                generatedAt: deterministic.generatedAt,
+                fallbackReason: fallbackNote
+            )
+        }
+        return deterministic
     }
 
     private static func collectRealWarnings(

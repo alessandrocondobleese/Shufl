@@ -5,6 +5,8 @@ struct AnalyticsSynergiesTab: View {
     let report: DeckAnalyticsReport
     let synergy: AdvancedSynergyReport
 
+    @State private var selectedCombatLevel: String? = nil
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             linkSynergySection
@@ -89,8 +91,8 @@ struct AnalyticsSynergiesTab: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
-                                GridRow {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 10) {
                                     Text("Playable Lv.\(item.targetLinkLevel) (Cost \(item.minCombinedCost))")
                                         .fontWeight(.semibold)
                                         .foregroundStyle(.primary)
@@ -98,10 +100,8 @@ struct AnalyticsSynergiesTab: View {
                                         .fontWeight(.semibold)
                                         .foregroundStyle(.orange)
                                 }
-                                GridRow {
-                                    Text("By Lv.\(item.targetLinkLevel): 1st \(item.linkTurnOddsFirst.percentFormatted) · 2nd \(item.linkTurnOddsSecond.percentFormatted)")
-                                    Text("With Mulligan: \(item.mulliganComboOdds.percentFormatted)")
-                                }
+                                Text("By Lv.\(item.targetLinkLevel): 1st \(item.linkTurnOddsFirst.percentFormatted) · 2nd \(item.linkTurnOddsSecond.percentFormatted)")
+                                Text("Opening 5 (w/ Mulligan): \(item.mulliganComboOdds.percentFormatted)")
                             }
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
@@ -224,23 +224,28 @@ struct AnalyticsSynergiesTab: View {
                     )
                 }
 
-                // Mini PMF breakdown (0, 1, 2, 3+ Bursts in 6 Shields)
+                // Normalized Mini PMF breakdown (0, 1, 2, 3+ Bursts in 6 Shields)
                 let burstBuckets: [(label: String, prob: Double, tint: Color)] = [
                     ("0", zeroBurst, Color.secondary),
                     ("1", exactOne, Color.pink.opacity(0.65)),
                     ("2", exactTwo, Color.pink.opacity(0.85)),
                     ("3+", threePlus, Color.pink),
                 ]
+                let maxBucketProb = max(0.45, burstBuckets.map(\.prob).max() ?? 0.45)
                 HStack(alignment: .bottom, spacing: 8) {
                     ForEach(burstBuckets, id: \.label) { item in
                         let labelColor: Color = item.label == "0" ? .secondary : .pink
+                        let barHeight = max(5, CGFloat(item.prob / maxBucketProb) * 52)
                         VStack(spacing: 3) {
                             Text(item.prob.percentFormatted)
                                 .font(.caption2.weight(.bold).monospacedDigit())
                                 .foregroundStyle(labelColor)
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(item.tint)
-                                .frame(height: max(4, CGFloat(item.prob) * 44))
+                            ZStack(alignment: .bottom) {
+                                Color.clear.frame(height: 56)
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(item.tint)
+                                    .frame(height: barHeight)
+                            }
                             Text("\(item.label) Burst")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
@@ -250,6 +255,10 @@ struct AnalyticsSynergiesTab: View {
                 }
                 .padding(8)
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(
+                    burstBuckets.map { "\($0.label) Burst: \($0.prob.percentFormatted)" }.joined(separator: ", ")
+                )
             }
 
             if !synergy.burstByType.isEmpty {
@@ -284,7 +293,10 @@ struct AnalyticsSynergiesTab: View {
                         .foregroundStyle(.secondary)
                     WrappingChipLayout(spacing: 6, lineSpacing: 6) {
                         ForEach(report.keywordCounts) { item in
-                            CardBadgePill(label: "\(item.keyword.rawValue) · \(item.count)", tint: .indigo)
+                            KeywordGlossaryPill(
+                                keywordName: item.keyword,
+                                labelOverride: "\(item.keyword.rawValue) · \(item.count)"
+                            )
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -357,19 +369,56 @@ struct AnalyticsSynergiesTab: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else {
-                Chart(bars) { bar in
-                    BarMark(
-                        x: .value("Level", bar.level),
-                        y: .value("Avg AP + HP", bar.statTotal)
-                    )
-                    .foregroundStyle(by: .value("Source", bar.series))
-                    .position(by: .value("Source", bar.series))
-                    .cornerRadius(4)
+                if let selLabel = selectedCombatLevel,
+                   let selRow = synergy.combatByLevel.first(where: { "Lv.\($0.level)" == selLabel }) {
+                    let sign = selRow.statTotalDelta >= 0 ? "+" : ""
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Lv.\(selRow.level) (\(selRow.deckUnitCopies) copies): \(String(format: "%.1f", selRow.deckAverageAP)) AP / \(String(format: "%.1f", selRow.deckAverageHP)) HP (\(sign)\(String(format: "%.1f", selRow.statTotalDelta)) vs format)")
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(selRow.statTotalDelta >= 0 ? .green : .orange)
+                        Text("Format avg: \(String(format: "%.1f", selRow.formatAverageAP)) AP / \(String(format: "%.1f", selRow.formatAverageHP)) HP")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+
+                Chart {
+                    if let selLabel = selectedCombatLevel {
+                        RuleMark(x: .value("Selected", selLabel))
+                            .foregroundStyle(Color.accentColor.opacity(0.35))
+                            .lineStyle(StrokeStyle(lineWidth: 1.5))
+                    }
+                    ForEach(bars) { bar in
+                        BarMark(
+                            x: .value("Level", bar.level),
+                            y: .value("Avg AP + HP", bar.statTotal)
+                        )
+                        .foregroundStyle(by: .value("Source", bar.series))
+                        .position(by: .value("Source", bar.series))
+                        .cornerRadius(4)
+                        .opacity(selectedCombatLevel == nil || selectedCombatLevel == bar.level ? 1.0 : 0.4)
+                    }
                 }
                 .chartYAxisLabel("Avg AP + HP")
+                .chartYAxis {
+                    AxisMarks(position: .leading) { val in
+                        AxisGridLine()
+                        AxisValueLabel {
+                            if let num = val.as(Double.self) {
+                                Text(String(format: "%.0f", num))
+                                    .font(.caption2.monospacedDigit())
+                            }
+                        }
+                    }
+                }
+                .chartXSelection(value: $selectedCombatLevel)
                 .chartForegroundStyleScale([
                     yourDeckSeries: Color.accentColor,
-                    formatAvgSeries: Color.secondary.opacity(0.68),
+                    formatAvgSeries: Color.secondary.opacity(0.75),
                 ])
                 .chartLegend(position: .bottom)
                 .frame(height: 185)

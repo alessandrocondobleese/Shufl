@@ -63,7 +63,7 @@ final class LiveMatchEngine {
             return formatClock(elapsedSeconds)
         }
         if remainingSeconds <= 0 {
-            return "OT +\(formatClock(abs(remainingSeconds)))"
+            return String(localized: "OT +\(formatClock(abs(remainingSeconds)))")
         }
         return formatClock(remainingSeconds)
     }
@@ -266,9 +266,10 @@ final class LiveMatchEngine {
         remainingSeconds = timerPreset.totalSeconds
         isTimerRunning = true
         isMatchActive = true
+        persistState()
     }
 
-    func endAndResetMatch() {
+    func endAndResetMatch(keepOpponentInfo: Bool = false) {
         isMatchActive = false
         isTimerRunning = false
         activeSegmentStartedAt = nil
@@ -280,6 +281,114 @@ final class LiveMatchEngine {
         deckBases.removeAll()
         startedAt = nil
         lastHighRoll = nil
+        if !keepOpponentInfo {
+            opponentColors = []
+            opponentArchetype = ""
+        }
+        clearPersistedState()
+    }
+
+    // MARK: - Crash / Background Eviction Persistence
+
+    private static let persistedSnapshotKey = "shufl.liveMatch.activeSnapshot.v1"
+
+    func persistState() {
+        guard isMatchActive, let startedAt else {
+            clearPersistedState()
+            return
+        }
+        let snapshot = LiveMatchPersistedSnapshot(
+            mode: mode,
+            selectedDeckID: selectedDeckID,
+            selectedDeckName: selectedDeckName,
+            selectedDeckVersion: selectedDeckVersion,
+            goingFirst: goingFirst,
+            didMulligan: didMulligan,
+            timerPreset: timerPreset,
+            opponentColorRawValues: opponentColors.map(\.rawValue),
+            opponentArchetype: opponentArchetype,
+            startedAt: startedAt,
+            turnNumber: turnNumber,
+            activeTurnPlayer: activeTurnPlayer,
+            yourBoard: yourBoard,
+            opponentBoard: opponentBoard,
+            trackedCards: trackedCards.map {
+                LiveMatchPersistedCard(
+                    cardCode: $0.card.code,
+                    variantID: $0.variant.id,
+                    totalCopies: $0.totalCopies,
+                    seenCopies: $0.seenCopies,
+                    isPinned: $0.isPinned
+                )
+            },
+            accumulatedElapsedSeconds: accumulatedElapsedSeconds,
+            activeSegmentStartedAt: activeSegmentStartedAt,
+            timerAdjustmentSeconds: timerAdjustmentSeconds,
+            isTimerRunning: isTimerRunning,
+            overtimeExtraTurn: overtimeExtraTurn
+        )
+        if let encoded = try? JSONEncoder().encode(snapshot) {
+            UserDefaults.standard.set(encoded, forKey: Self.persistedSnapshotKey)
+        }
+    }
+
+    func clearPersistedState() {
+        UserDefaults.standard.removeObject(forKey: Self.persistedSnapshotKey)
+    }
+
+    @discardableResult
+    func restorePersistedMatchIfNeeded(using catalog: CardCatalog) -> Bool {
+        guard !isMatchActive,
+              let data = UserDefaults.standard.data(forKey: Self.persistedSnapshotKey),
+              let snapshot = try? JSONDecoder().decode(LiveMatchPersistedSnapshot.self, from: data)
+        else {
+            return false
+        }
+        // Expire abandoned matches older than 12 hours
+        if Date().timeIntervalSince(snapshot.startedAt) > 12 * 3600 {
+            clearPersistedState()
+            return false
+        }
+
+        mode = snapshot.mode
+        selectedDeckID = snapshot.selectedDeckID
+        selectedDeckName = snapshot.selectedDeckName
+        selectedDeckVersion = snapshot.selectedDeckVersion
+        goingFirst = snapshot.goingFirst
+        didMulligan = snapshot.didMulligan
+        timerPreset = snapshot.timerPreset
+        opponentColors = snapshot.opponentColorRawValues.compactMap { GundamColor(rawValue: $0) }
+        opponentArchetype = snapshot.opponentArchetype
+        startedAt = snapshot.startedAt
+        turnNumber = snapshot.turnNumber
+        activeTurnPlayer = snapshot.activeTurnPlayer
+        yourBoard = snapshot.yourBoard
+        opponentBoard = snapshot.opponentBoard
+        accumulatedElapsedSeconds = snapshot.accumulatedElapsedSeconds
+        activeSegmentStartedAt = snapshot.activeSegmentStartedAt
+        timerAdjustmentSeconds = snapshot.timerAdjustmentSeconds
+        isTimerRunning = snapshot.isTimerRunning
+        overtimeExtraTurn = snapshot.overtimeExtraTurn
+        undoStack.removeAll()
+
+        trackedCards = snapshot.trackedCards.compactMap { saved in
+            guard let card = catalog.card(for: saved.cardCode) else { return nil }
+            return TrackedCardState(
+                card: card,
+                variant: card.variant(for: saved.variantID),
+                totalCopies: saved.totalCopies,
+                seenCopies: min(saved.seenCopies, saved.totalCopies),
+                isPinned: saved.isPinned
+            )
+        }
+        deckBases = trackedCards
+            .map(\.card)
+            .filter(\.isBase)
+            .sorted { ($0.level, $0.name) < ($1.level, $1.name) }
+
+        isMatchActive = true
+        reconcileTimer()
+        return true
     }
 
     // MARK: - Alternating Turn & Board Mutations (All Undoable, No-Op Guarded)
@@ -482,6 +591,7 @@ final class LiveMatchEngine {
     func togglePin(cardCode: String) {
         guard let idx = trackedCards.firstIndex(where: { $0.card.code == cardCode }) else { return }
         trackedCards[idx].isPinned.toggle()
+        persistState()
     }
 
     func undoLastAction() {
@@ -496,6 +606,7 @@ final class LiveMatchEngine {
             let code = trackedCards[i].card.code
             trackedCards[i].seenCopies = snapshot.seenByCardCode[code] ?? 0
         }
+        persistState()
     }
 
     private func pushUndo() {
@@ -512,6 +623,10 @@ final class LiveMatchEngine {
         undoStack.append(snapshot)
         if undoStack.count > maxUndoCount {
             undoStack.removeFirst(undoStack.count - maxUndoCount)
+        }
+        // Persist on next MainActor turn immediately after the caller's board/tracker mutation finishes
+        Task { [weak self] in
+            self?.persistState()
         }
     }
 
@@ -530,6 +645,7 @@ final class LiveMatchEngine {
             isTimerRunning = true
         }
         reconcileTimer(now: now)
+        persistState()
     }
 
     func reconcileTimer(now: Date = Date()) {
@@ -540,10 +656,15 @@ final class LiveMatchEngine {
         } else {
             liveSegment = 0
         }
-        let totalElapsed = Int((accumulatedElapsedSeconds + liveSegment).rounded(.down))
-        elapsedSeconds = max(0, totalElapsed)
+        let nextElapsed = max(0, Int((accumulatedElapsedSeconds + liveSegment).rounded(.down)))
+        if elapsedSeconds != nextElapsed {
+            elapsedSeconds = nextElapsed
+        }
         if isTimerEnabled {
-            remainingSeconds = timerPreset.totalSeconds + timerAdjustmentSeconds - elapsedSeconds
+            let nextRemaining = timerPreset.totalSeconds + timerAdjustmentSeconds - nextElapsed
+            if remainingSeconds != nextRemaining {
+                remainingSeconds = nextRemaining
+            }
         }
     }
 
@@ -560,6 +681,7 @@ final class LiveMatchEngine {
         if remainingSeconds > 0 {
             overtimeExtraTurn = 0
         }
+        persistState()
     }
 
     var generatedMatchNote: String {

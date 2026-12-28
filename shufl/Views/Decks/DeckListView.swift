@@ -1,18 +1,82 @@
 import SwiftData
 import SwiftUI
+import UIKit
+
+private enum DeckListSortOption: String, CaseIterable, Identifiable {
+    case recentlyUpdated
+    case nameAZ
+    case winRate
+    case legalFirst
+
+    var id: String { rawValue }
+
+    var localizedName: String {
+        switch self {
+        case .recentlyUpdated: String(localized: "Recently Updated")
+        case .nameAZ: String(localized: "Name (A–Z)")
+        case .winRate: String(localized: "Highest Win Rate")
+        case .legalFirst: String(localized: "Tournament Legal First")
+        }
+    }
+}
 
 struct DeckListView: View {
     @Environment(CardCatalog.self) private var catalog
+    @Environment(LiveMatchEngine.self) private var liveMatch
     @Environment(\.modelContext) private var modelContext
 
     @Query(sort: \Deck.updatedAt, order: .reverse) private var decks: [Deck]
 
+    @AppStorage("shufl.deckList.sortOption") private var sortOptionRaw: String = DeckListSortOption.recentlyUpdated.rawValue
+
+    @State private var searchText = ""
     @State private var showingNewDeckAlert = false
     @State private var newDeckName = ""
     @State private var showingImportSheet = false
     @State private var showingStarterPicker = false
     @State private var autoOpenDeck: Deck? = nil
     @State private var deckPendingDelete: Deck? = nil
+    @State private var deckPendingRename: Deck? = nil
+    @State private var renameText = ""
+    @State private var deckToLogMatch: Deck? = nil
+    @State private var toastMessage: String? = nil
+    @State private var successHapticCount = 0
+
+    private var sortOption: DeckListSortOption {
+        DeckListSortOption(rawValue: sortOptionRaw) ?? .recentlyUpdated
+    }
+
+    private var displayedDecks: [Deck] {
+        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered: [Deck] = trimmed.isEmpty
+            ? decks
+            : decks.filter {
+                $0.name.localizedCaseInsensitiveContains(trimmed)
+                    || $0.notes.localizedCaseInsensitiveContains(trimmed)
+            }
+
+        switch sortOption {
+        case .recentlyUpdated:
+            return filtered.sorted { $0.updatedAt > $1.updatedAt }
+        case .nameAZ:
+            return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        case .winRate:
+            return filtered.sorted { lhs, rhs in
+                let lSplit = MatchAnalytics.split(lhs.safeMatches.map(\.analyticsSnapshot))
+                let rSplit = MatchAnalytics.split(rhs.safeMatches.map(\.analyticsSnapshot))
+                if (lSplit.total > 0) != (rSplit.total > 0) { return lSplit.total > 0 }
+                if abs(lSplit.winRate - rSplit.winRate) > 0.001 { return lSplit.winRate > rSplit.winRate }
+                return lhs.updatedAt > rhs.updatedAt
+            }
+        case .legalFirst:
+            return filtered.sorted { lhs, rhs in
+                let lLegal = catalog.isLoaded && DeckValidator.validate(entries: lhs.resolvedEntries(using: catalog)).isTournamentLegal
+                let rLegal = catalog.isLoaded && DeckValidator.validate(entries: rhs.resolvedEntries(using: catalog)).isTournamentLegal
+                if lLegal != rLegal { return lLegal }
+                return lhs.updatedAt > rhs.updatedAt
+            }
+        }
+    }
 
     var body: some View {
         Group {
@@ -52,11 +116,37 @@ struct DeckListView: View {
                         }
                     }
                 }
+            } else if displayedDecks.isEmpty {
+                ContentUnavailableView {
+                    Label("No Matching Decks", systemImage: "magnifyingglass")
+                } description: {
+                    Text("Try a different search term.")
+                } actions: {
+                    Button("Clear Search") {
+                        searchText = ""
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
             } else {
                 List {
-                    ForEach(decks) { deck in
+                    ForEach(displayedDecks) { deck in
                         NavigationLink(value: deck) {
                             DeckRowCard(deck: deck)
+                        }
+                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                            Button {
+                                liveMatch.requestPlayLive(deckID: deck.id)
+                            } label: {
+                                Label("Play Live", systemImage: "play.circle.fill")
+                            }
+                            .tint(.blue)
+
+                            Button {
+                                deckToLogMatch = deck
+                            } label: {
+                                Label("Log Match", systemImage: "plus.circle")
+                            }
+                            .tint(.green)
                         }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
@@ -72,13 +162,52 @@ struct DeckListView: View {
                             }
                             .tint(.blue)
                         }
+                        .contextMenu {
+                            Button {
+                                liveMatch.requestPlayLive(deckID: deck.id)
+                            } label: {
+                                Label("Play Live", systemImage: "play.circle.fill")
+                            }
+                            Button {
+                                deckToLogMatch = deck
+                            } label: {
+                                Label("Log Match", systemImage: "plus.circle")
+                            }
+                            Button {
+                                copyDeckList(deck)
+                            } label: {
+                                Label("Copy Deck List", systemImage: "doc.on.clipboard")
+                            }
+                            Button {
+                                renameText = deck.name
+                                deckPendingRename = deck
+                            } label: {
+                                Label("Rename Deck", systemImage: "pencil")
+                            }
+                            Button {
+                                duplicateDeck(deck)
+                            } label: {
+                                Label("Duplicate", systemImage: "doc.on.doc")
+                            }
+                            Divider()
+                            Button(role: .destructive) {
+                                deckPendingDelete = deck
+                            } label: {
+                                Label("Delete Deck", systemImage: "trash")
+                            }
+                        }
                     }
                 }
                 .listStyle(.insetGrouped)
+                .scrollDismissesKeyboard(.interactively)
             }
         }
         .navigationTitle("Decks")
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(
+            text: $searchText,
+            prompt: Text("Search decks...")
+        )
         .navigationDestination(for: Deck.self) { deck in
             DeckWorkspaceView(deck: deck)
         }
@@ -87,6 +216,18 @@ struct DeckListView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if decks.count >= 2 {
+                    Menu {
+                        Picker("Sort Decks", selection: $sortOptionRaw) {
+                            ForEach(DeckListSortOption.allCases) { option in
+                                Text(option.localizedName).tag(option.rawValue)
+                            }
+                        }
+                    } label: {
+                        Label("Sort Decks", systemImage: "arrow.up.arrow.down")
+                    }
+                }
+
                 Button {
                     showingImportSheet = true
                 } label: {
@@ -130,6 +271,28 @@ struct DeckListView: View {
                 autoOpenDeck = created
             }
         }
+        .sheet(item: $deckToLogMatch) { deck in
+            QuickLogMatchSheet(preselectedDeck: deck)
+        }
+        .alert(
+            "Rename Deck",
+            isPresented: Binding(
+                get: { deckPendingRename != nil },
+                set: { if !$0 { deckPendingRename = nil } }
+            )
+        ) {
+            TextField("Deck Name", text: $renameText)
+            Button("Cancel", role: .cancel) { deckPendingRename = nil }
+            Button("Save") {
+                let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let target = deckPendingRename, !trimmed.isEmpty {
+                    target.name = trimmed
+                    target.updatedAt = Date()
+                    try? modelContext.save()
+                }
+                deckPendingRename = nil
+            }
+        }
         .confirmationDialog(
             "Delete \"\(deckPendingDelete?.name ?? "Deck")\"?",
             isPresented: Binding(
@@ -141,6 +304,7 @@ struct DeckListView: View {
             Button("Delete Deck", role: .destructive) {
                 if let target = deckPendingDelete {
                     modelContext.delete(target)
+                    try? modelContext.save()
                 }
                 deckPendingDelete = nil
             }
@@ -150,13 +314,36 @@ struct DeckListView: View {
         } message: {
             Text("This deletes the deck and its saved versions. Logged matches will remain in Matches.")
         }
+        .sensoryFeedback(.success, trigger: successHapticCount)
+        .overlay(alignment: .bottom) {
+            if let toastMessage {
+                Text(toastMessage)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .glassEffect(.regular, in: Capsule())
+                    .padding(.bottom, 14)
+                    .task(id: toastMessage) {
+                        try? await Task.sleep(for: .seconds(2))
+                        self.toastMessage = nil
+                    }
+            }
+        }
     }
 
     private func createDeck(named rawName: String) {
         let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         let deck = Deck(name: trimmed.isEmpty ? String(localized: "My Gundam Deck") : trimmed)
         modelContext.insert(deck)
+        try? modelContext.save()
         autoOpenDeck = deck
+    }
+
+    private func copyDeckList(_ deck: Deck) {
+        let resolved = deck.resolvedEntries(using: catalog)
+        UIPasteboard.general.string = DeckListCodec.exportText(deckName: deck.name, entries: resolved)
+        successHapticCount += 1
+        toastMessage = String(localized: "Deck list copied to clipboard")
     }
 
     private func duplicateDeck(_ source: Deck) {
@@ -177,6 +364,9 @@ struct DeckListView: View {
             modelContext.insert(newEntry)
             newEntry.deck = copy
         }
+        try? modelContext.save()
+        successHapticCount += 1
+        toastMessage = String(localized: "Deck duplicated")
     }
 }
 
@@ -185,16 +375,22 @@ private struct DeckRowCard: View {
 
     let deck: Deck
 
+    @State private var cachedValidation: DeckValidationReport?
+    @State private var cachedMatchSplit: RecordSplit = RecordSplit(wins: 0, losses: 0, draws: 0)
+    @State private var cachedCoverImageName: String?
+
+    private var rowCacheKey: String {
+        "\(deck.updatedAt.timeIntervalSince1970)|\(deck.safeMatches.count)|\(deck.coverCardCode ?? "")|\(deck.coverVariantID ?? "")|\(catalog.isLoaded)"
+    }
+
     var body: some View {
         let isLoaded = catalog.isLoaded
-        let resolved = isLoaded ? deck.resolvedEntries(using: catalog) : []
-        let validation = DeckValidator.validate(entries: resolved)
-        let matchSnapshots = deck.safeMatches.map(\.analyticsSnapshot)
-        let matchSplit = MatchAnalytics.split(matchSnapshots)
+        let validation = cachedValidation
+        let matchSplit = cachedMatchSplit
 
         HStack(spacing: 12) {
-            if isLoaded, let cover = deck.effectiveCover(using: catalog) {
-                CardArtworkView(imageName: cover.1.imageName, size: .thumbnail, cornerRadius: 8)
+            if isLoaded, let imageName = cachedCoverImageName {
+                CardArtworkView(imageName: imageName, size: .thumbnail, cornerRadius: 8)
                     .frame(width: 52)
             } else {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -218,7 +414,7 @@ private struct DeckRowCard: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if isLoaded {
+                if isLoaded, let validation {
                     HStack(spacing: 6) {
                         ColorPipStack(colors: validation.distinctColors, pipSize: 11)
                         Text("\(validation.mainDeckCount)/50")
@@ -249,7 +445,11 @@ private struct DeckRowCard: View {
                         Text(matchSplit.winRate.percentFormatted)
                             .font(.caption2.weight(.bold).monospacedDigit())
                             .foregroundStyle(matchSplit.winRate >= 0.5 ? .green : .red)
-                        Text("(\(matchSplit.total) \(matchSplit.total == 1 ? "game" : "games"))")
+                        Text(
+                            matchSplit.total == 1
+                                ? String(localized: "(1 game)")
+                                : String(localized: "(\(matchSplit.total) games)")
+                        )
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.tertiary)
                     }
@@ -257,6 +457,14 @@ private struct DeckRowCard: View {
             }
         }
         .padding(.vertical, 4)
+        .task(id: rowCacheKey) {
+            if catalog.isLoaded {
+                let resolved = deck.resolvedEntries(using: catalog)
+                cachedValidation = DeckValidator.validate(entries: resolved)
+                cachedCoverImageName = deck.effectiveCover(using: catalog)?.1.imageName
+            }
+            cachedMatchSplit = MatchAnalytics.split(deck.safeMatches.map(\.analyticsSnapshot))
+        }
     }
 }
 
@@ -266,6 +474,7 @@ private struct DeckRowCard: View {
     }
     .environment(CardCatalog())
     .environment(CardImageLoader())
+    .environment(LiveMatchEngine())
     .modelContainer(for: [Deck.self, DeckEntry.self, DeckSnapshot.self, MatchSession.self, MatchRecord.self], inMemory: true)
 }
 

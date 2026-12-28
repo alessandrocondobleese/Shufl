@@ -78,6 +78,40 @@ private actor MetalPipelineStore {
     }
 }
 
+private nonisolated struct MonteCarloCacheKey: Hashable, Sendable {
+    let deckSignature: String
+    let goingFirst: Bool
+    let mulliganStrategy: MulliganStrategy
+    let iterations: Int
+}
+
+private actor MonteCarloReportCache {
+    private let maxEntries = 24
+    private var storage: [MonteCarloCacheKey: MonteCarloReport] = [:]
+    private var order: [MonteCarloCacheKey] = []
+
+    func get(_ key: MonteCarloCacheKey) -> MonteCarloReport? {
+        guard let report = storage[key] else { return nil }
+        if let idx = order.firstIndex(of: key) {
+            order.remove(at: idx)
+            order.append(key)
+        }
+        return report
+    }
+
+    func set(_ report: MonteCarloReport, for key: MonteCarloCacheKey) {
+        storage[key] = report
+        if let idx = order.firstIndex(of: key) {
+            order.remove(at: idx)
+        }
+        order.append(key)
+        while order.count > maxEntries {
+            let oldest = order.removeFirst()
+            storage.removeValue(forKey: oldest)
+        }
+    }
+}
+
 nonisolated final class MetalMonteCarloEngine: Sendable {
     static let shared = MetalMonteCarloEngine()
 
@@ -85,6 +119,15 @@ nonisolated final class MetalMonteCarloEngine: Sendable {
     static let defaultCPUIterations = 25_000
 
     private let pipelineStore = MetalPipelineStore()
+    private let reportCache = MonteCarloReportCache()
+
+    static func canonicalSignature(for entries: [ResolvedDeckEntry]) -> String {
+        var counts: [String: Int] = [:]
+        for entry in entries where entry.section == .main && entry.quantity > 0 {
+            counts[entry.card.code, default: 0] += entry.quantity
+        }
+        return counts.keys.sorted().map { "\($0):\(counts[$0] ?? 0)" }.joined(separator: "|")
+    }
 
     @concurrent
     func simulate(
@@ -92,16 +135,44 @@ nonisolated final class MetalMonteCarloEngine: Sendable {
         goingFirst: Bool,
         mulliganStrategy: MulliganStrategy,
         iterations: Int? = nil,
-        seed: UInt64? = nil
+        seed: UInt64? = nil,
+        bypassCache: Bool = false
     ) async -> MonteCarloReport {
         let encoded = Self.encodeDeck(entries: entries)
-        return await simulateEncoded(
+        guard !encoded.isEmpty else {
+            return Self.emptyReport(goingFirst: goingFirst, mulliganStrategy: mulliganStrategy)
+        }
+        if let requested = iterations, requested <= 0 {
+            return Self.emptyReport(goingFirst: goingFirst, mulliganStrategy: mulliganStrategy)
+        }
+
+        let bundle = await pipelineStore.getPipeline()
+        let effectiveIterations = max(1, iterations ?? (bundle != nil ? Self.defaultGPUIterations : Self.defaultCPUIterations))
+
+        let cacheKey: MonteCarloCacheKey? = (seed == nil && !bypassCache)
+            ? MonteCarloCacheKey(
+                deckSignature: Self.canonicalSignature(for: entries),
+                goingFirst: goingFirst,
+                mulliganStrategy: mulliganStrategy,
+                iterations: effectiveIterations
+            )
+            : nil
+
+        if let cacheKey, let cached = await reportCache.get(cacheKey) {
+            return cached
+        }
+
+        let report = await simulateEncoded(
             encoded: encoded,
             goingFirst: goingFirst,
             mulliganStrategy: mulliganStrategy,
-            iterations: iterations,
+            iterations: effectiveIterations,
             seed: seed
         )
+        if let cacheKey {
+            await reportCache.set(report, for: cacheKey)
+        }
+        return report
     }
 
     @concurrent

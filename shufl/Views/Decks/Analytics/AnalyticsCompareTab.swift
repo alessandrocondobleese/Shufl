@@ -38,10 +38,12 @@ struct AnalyticsCompareTab: View {
     @State private var mode: CompareMode = .versions
     @State private var curveKind: CurveKind = .level
     @State private var baseSnapshotVersion: Int = 1
+    @State private var targetSnapshotVersion: Int? = nil // nil = Current Draft
     @State private var otherDeckID: UUID? = nil
     @State private var simGoingFirst: Bool = true
     @State private var simMulliganStrategy: MulliganStrategy = .standardEarlyPlay
     @State private var showAllDiffItems: Bool = false
+    @State private var selectedCompareBucket: String? = nil
 
     @State private var simA: MonteCarloReport?
     @State private var simB: MonteCarloReport?
@@ -59,21 +61,36 @@ struct AnalyticsCompareTab: View {
     private var comparisonInputs: (labelA: String, entriesA: [ResolvedDeckEntry], matchA: RecordSplit?, labelB: String, entriesB: [ResolvedDeckEntry], matchB: RecordSplit?)? {
         switch mode {
         case .versions:
-            guard let snap = snapshots.first(where: { $0.versionNumber == baseSnapshotVersion }) ?? snapshots.first else {
+            guard let snap = snapshots.first(where: { $0.versionNumber == baseSnapshotVersion }) ?? snapshots.last else {
                 return nil
             }
             let entriesA = resolve(snapshotEntries: snap.decodedEntries)
-            let entriesB = deck.resolvedEntries(using: catalog)
             let matchesA = deck.safeMatches.filter { $0.deckVersionNumber == snap.versionNumber }.map(\.analyticsSnapshot)
-            let matchesB = deck.safeMatches.filter { $0.deckVersionNumber == deck.currentVersionNumber }.map(\.analyticsSnapshot)
-            return (
-                snap.displayTitle,
-                entriesA,
-                matchesA.isEmpty ? nil : MatchAnalytics.split(matchesA),
-                String(localized: "Current Draft (v\(deck.currentVersionNumber))"),
-                entriesB,
-                matchesB.isEmpty ? nil : MatchAnalytics.split(matchesB)
-            )
+
+            if let targetVer = targetSnapshotVersion,
+               let targetSnap = snapshots.first(where: { $0.versionNumber == targetVer }) {
+                let entriesB = resolve(snapshotEntries: targetSnap.decodedEntries)
+                let matchesB = deck.safeMatches.filter { $0.deckVersionNumber == targetSnap.versionNumber }.map(\.analyticsSnapshot)
+                return (
+                    snap.displayTitle,
+                    entriesA,
+                    matchesA.isEmpty ? nil : MatchAnalytics.split(matchesA),
+                    targetSnap.displayTitle,
+                    entriesB,
+                    matchesB.isEmpty ? nil : MatchAnalytics.split(matchesB)
+                )
+            } else {
+                let entriesB = deck.resolvedEntries(using: catalog)
+                let matchesB = deck.safeMatches.filter { $0.deckVersionNumber == deck.currentVersionNumber }.map(\.analyticsSnapshot)
+                return (
+                    snap.displayTitle,
+                    entriesA,
+                    matchesA.isEmpty ? nil : MatchAnalytics.split(matchesA),
+                    String(localized: "Current Draft (v\(deck.currentVersionNumber))"),
+                    entriesB,
+                    matchesB.isEmpty ? nil : MatchAnalytics.split(matchesB)
+                )
+            }
 
         case .decks:
             guard let other = otherDecks.first(where: { $0.id == otherDeckID }) ?? otherDecks.first else {
@@ -136,17 +153,18 @@ struct AnalyticsCompareTab: View {
             }
         }
         .onAppear {
-            if let firstSnap = snapshots.first {
-                baseSnapshotVersion = firstSnap.versionNumber
+            if let latestSnap = snapshots.last {
+                baseSnapshotVersion = latestSnap.versionNumber
             }
             if otherDeckID == nil {
                 otherDeckID = otherDecks.first?.id
             }
         }
-        .onChange(of: mode) { cancelCompareSims() }
-        .onChange(of: baseSnapshotVersion) { cancelCompareSims() }
-        .onChange(of: otherDeckID) { cancelCompareSims() }
-        .onChange(of: deck.updatedAt) { cancelCompareSims() }
+        .onChange(of: mode) { cancelCompareSims(); selectedCompareBucket = nil }
+        .onChange(of: baseSnapshotVersion) { cancelCompareSims(); selectedCompareBucket = nil }
+        .onChange(of: targetSnapshotVersion) { cancelCompareSims(); selectedCompareBucket = nil }
+        .onChange(of: otherDeckID) { cancelCompareSims(); selectedCompareBucket = nil }
+        .onChange(of: deck.canonicalMainDeckSignature) { cancelCompareSims() }
         .onDisappear { cancelCompareSims() }
     }
 
@@ -170,9 +188,16 @@ struct AnalyticsCompareTab: View {
             switch mode {
             case .versions:
                 if !snapshots.isEmpty {
-                    let selectedSnap = snapshots.first(where: { $0.versionNumber == baseSnapshotVersion }) ?? snapshots.first
+                    let selectedSnap = snapshots.first(where: { $0.versionNumber == baseSnapshotVersion }) ?? snapshots.last
+                    let targetLabel: String = {
+                        if let ver = targetSnapshotVersion, let snap = snapshots.first(where: { $0.versionNumber == ver }) {
+                            return snap.displayTitle
+                        }
+                        return String(localized: "Current Draft (v\(deck.currentVersionNumber))")
+                    }()
+
                     HStack(spacing: 10) {
-                        Text("Baseline")
+                        Text("Baseline (A)")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 8)
@@ -181,7 +206,7 @@ struct AnalyticsCompareTab: View {
                                 Button {
                                     baseSnapshotVersion = snap.versionNumber
                                 } label: {
-                                    if snap.versionNumber == baseSnapshotVersion {
+                                    if snap.versionNumber == selectedSnap?.versionNumber {
                                         Label(snap.displayTitle, systemImage: "checkmark")
                                     } else {
                                         Text(snap.displayTitle)
@@ -193,7 +218,41 @@ struct AnalyticsCompareTab: View {
                         }
                     }
 
-                    Text("Comparing \(selectedSnap?.displayTitle ?? "v1") (A) → Current Draft (B)")
+                    if snapshots.count >= 2 {
+                        HStack(spacing: 10) {
+                            Text("Target (B)")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 8)
+                            Menu {
+                                Button {
+                                    targetSnapshotVersion = nil
+                                } label: {
+                                    if targetSnapshotVersion == nil {
+                                        Label("Current Draft (v\(deck.currentVersionNumber))", systemImage: "checkmark")
+                                    } else {
+                                        Text("Current Draft (v\(deck.currentVersionNumber))")
+                                    }
+                                }
+                                Divider()
+                                ForEach(snapshots) { snap in
+                                    Button {
+                                        targetSnapshotVersion = snap.versionNumber
+                                    } label: {
+                                        if targetSnapshotVersion == snap.versionNumber {
+                                            Label(snap.displayTitle, systemImage: "checkmark")
+                                        } else {
+                                            Text(snap.displayTitle)
+                                        }
+                                    }
+                                }
+                            } label: {
+                                CompactMenuButtonLabel(title: targetLabel)
+                            }
+                        }
+                    }
+
+                    Text("Comparing \(selectedSnap?.displayTitle ?? "v1") (A) → \(targetLabel) (B)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -222,6 +281,13 @@ struct AnalyticsCompareTab: View {
                         } label: {
                             CompactMenuButtonLabel(title: selectedDeck?.name ?? String(localized: "Choose deck"))
                         }
+                    }
+
+                    if let selectedDeck {
+                        Text("Comparing \(selectedDeck.name) (A) → \(deck.name) (B)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -270,6 +336,8 @@ struct AnalyticsCompareTab: View {
                 }
                 Divider()
                 ForEach(rows, id: \.label) { row in
+                    let isPositive = row.delta.hasPrefix("+")
+                    let isNegative = row.delta.hasPrefix("-") || row.delta.hasPrefix("−")
                     GridRow {
                         Text(row.label)
                             .font(.caption.weight(.medium))
@@ -281,8 +349,9 @@ struct AnalyticsCompareTab: View {
                             .font(.caption.weight(.semibold).monospacedDigit())
                         Text(row.delta)
                             .font(.caption2.weight(.bold).monospacedDigit())
-                            .foregroundStyle(row.delta == "0" || row.delta == "0.00" ? .secondary : Color.accentColor)
+                            .foregroundStyle(isPositive ? Color.blue : (isNegative ? Color.orange : Color.secondary))
                     }
+                    Divider().opacity(0.35)
                 }
             }
 
@@ -364,18 +433,22 @@ struct AnalyticsCompareTab: View {
                 let linkDelta = linkB - linkA
                 let sigThreshold = 0.01 // 1.0 pp significance threshold prevents Monte Carlo noise coloring
 
+                let brickCue = brickDelta <= -sigThreshold ? String(localized: "Better") : (brickDelta >= sigThreshold ? String(localized: "Worse") : String(localized: "Same"))
+                let t2Cue = t2Delta >= sigThreshold ? String(localized: "Better") : (t2Delta <= -sigThreshold ? String(localized: "Worse") : String(localized: "Same"))
+                let linkCue = linkDelta >= sigThreshold ? String(localized: "Better") : (linkDelta <= -sigThreshold ? String(localized: "Worse") : String(localized: "Same"))
+
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 8)], spacing: 8) {
                     StatMetricTile(
                         title: "Slow Hands",
                         value: "\(simA.postMulliganBrickRate.percentFormatted) → \(simB.postMulliganBrickRate.percentFormatted)",
-                        subtitle: brickDelta.ppDeltaFormatted,
+                        subtitle: "\(brickDelta.ppDeltaFormatted) · \(brickCue)",
                         tint: brickDelta <= -sigThreshold ? .green : (brickDelta >= sigThreshold ? .red : .primary),
                         surface: .nested
                     )
                     StatMetricTile(
                         title: "Turn 2 Play",
                         value: "\((simA.turnMetrics(2)?.anyPlayableRate ?? 0).percentFormatted) → \((simB.turnMetrics(2)?.anyPlayableRate ?? 0).percentFormatted)",
-                        subtitle: t2Delta.ppDeltaFormatted,
+                        subtitle: "\(t2Delta.ppDeltaFormatted) · \(t2Cue)",
                         tint: t2Delta >= sigThreshold ? .green : (t2Delta <= -sigThreshold ? .red : .primary),
                         surface: .nested
                     )
@@ -383,7 +456,7 @@ struct AnalyticsCompareTab: View {
                         StatMetricTile(
                             title: "Turn 3 Link",
                             value: "\(linkA.percentFormatted) → \(linkB.percentFormatted)",
-                            subtitle: linkDelta.ppDeltaFormatted,
+                            subtitle: "\(linkDelta.ppDeltaFormatted) · \(linkCue)",
                             tint: linkDelta >= sigThreshold ? .green : (linkDelta <= -sigThreshold ? .red : .primary),
                             surface: .nested
                         )
@@ -431,31 +504,75 @@ struct AnalyticsCompareTab: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(width: 150)
+                .onChange(of: curveKind) { selectedCompareBucket = nil }
             }
 
-            HStack(spacing: 12) {
-                Label("A: \(comp.labelA)", systemImage: "square.fill")
-                    .font(.caption2)
-                    .foregroundStyle(Color.secondary.opacity(0.68))
-                    .lineLimit(1)
-                Label("B: \(comp.labelB)", systemImage: "square.fill")
-                    .font(.caption2)
-                    .foregroundStyle(Color.accentColor)
-                    .lineLimit(1)
+            WrappingChipLayout(spacing: 12, lineSpacing: 4) {
+                HStack(spacing: 5) {
+                    RoundedRectangle(cornerRadius: 2).fill(Color.secondary.opacity(0.75)).frame(width: 10, height: 10)
+                    Text("A: \(comp.labelA)")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+                HStack(spacing: 5) {
+                    RoundedRectangle(cornerRadius: 2).fill(Color.accentColor).frame(width: 10, height: 10)
+                    Text("B: \(comp.labelB)")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let selBucket = selectedCompareBucket,
+               let pt = points.first(where: { "\($0.value)" == selBucket }) {
+                let delta = pt.countB - pt.countA
+                HStack(spacing: 8) {
+                    Text("\(curveKind.localizedName) \(pt.value):")
+                        .font(.caption2.weight(.bold))
+                    Text("A \(pt.countA) → B \(pt.countB) (\(signedInt(delta)))")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(delta > 0 ? .blue : (delta < 0 ? .orange : .secondary))
+                    Spacer()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
 
-            Chart(bars) { bar in
-                BarMark(
-                    x: .value(curveKind.rawValue, bar.bucket),
-                    y: .value("Cards", bar.count)
-                )
-                .foregroundStyle(by: .value("Build", bar.build))
-                .position(by: .value("Build", bar.build))
-                .cornerRadius(4)
+            Chart {
+                if let selBucket = selectedCompareBucket {
+                    RuleMark(x: .value("Selected", selBucket))
+                        .foregroundStyle(Color.accentColor.opacity(0.35))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5))
+                }
+                ForEach(bars) { bar in
+                    BarMark(
+                        x: .value(curveKind.rawValue, bar.bucket),
+                        y: .value("Cards", bar.count)
+                    )
+                    .foregroundStyle(by: .value("Build", bar.build))
+                    .position(by: .value("Build", bar.build))
+                    .cornerRadius(4)
+                    .opacity(selectedCompareBucket == nil || selectedCompareBucket == bar.bucket ? 1.0 : 0.4)
+                }
             }
             .chartYAxisLabel("Cards")
+            .chartYAxis {
+                AxisMarks(position: .leading) { val in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let intVal = val.as(Int.self) {
+                            Text("\(intVal)")
+                                .font(.caption2.monospacedDigit())
+                        }
+                    }
+                }
+            }
+            .chartXSelection(value: $selectedCompareBucket)
             .chartForegroundStyleScale([
-                "A": Color.secondary.opacity(0.68),
+                "A": Color.secondary.opacity(0.75),
                 "B": Color.accentColor,
             ])
             .chartLegend(.hidden)

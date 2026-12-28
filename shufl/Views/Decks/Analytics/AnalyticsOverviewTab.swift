@@ -87,31 +87,35 @@ struct AnalyticsOverviewTab: View {
     }
 
     private var tacticalBriefingCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let availability = TacticalAnalystService.availability
+        let canEnhanceAI = availability.isAvailable && briefing?.source != .appleIntelligence
+        let showActionButton = (briefing == nil) || availability.isAvailable
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 8) {
                 Label("Deck Summary", systemImage: "sparkles")
                     .font(.headline)
                 Spacer()
-                let canEnhanceAI = TacticalAnalystService.isAppleIntelligenceAvailable && briefing?.source != .appleIntelligence
-                Button {
-                    onGenerateBriefing()
-                } label: {
-                    HStack(spacing: 4) {
-                        if isGeneratingBriefing {
-                            ProgressView()
-                                .controlSize(.mini)
-                        } else {
-                            Image(systemName: canEnhanceAI ? "sparkles" : "arrow.clockwise")
+                if showActionButton {
+                    Button {
+                        onGenerateBriefing()
+                    } label: {
+                        HStack(spacing: 4) {
+                            if isGeneratingBriefing {
+                                ProgressView()
+                                    .controlSize(.mini)
+                            } else {
+                                Image(systemName: canEnhanceAI ? "sparkles" : "arrow.clockwise")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            Text(briefing == nil ? "Analyze" : (canEnhanceAI ? "Enhance with AI" : "Regenerate"))
                                 .font(.caption.weight(.semibold))
+                                .lineLimit(1)
                         }
-                        Text(briefing == nil ? "Analyze" : (canEnhanceAI ? "Enhance with AI" : "Refresh"))
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(1)
                     }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(isGeneratingBriefing)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(isGeneratingBriefing)
             }
 
             if let briefing {
@@ -124,6 +128,20 @@ struct AnalyticsOverviewTab: View {
                         .background(
                             Capsule().fill((briefing.source == .appleIntelligence ? Color.purple : Color.blue).opacity(0.14))
                         )
+                    InfoPopoverButton(
+                        title: "Summary Engine",
+                        message: LocalizedStringKey(availability.statusDescription)
+                    )
+                    Spacer()
+                    Text(briefing.generatedAt, style: .relative)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+
+                if let fallbackReason = briefing.fallbackReason {
+                    Label(fallbackReason, systemImage: "info.circle")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
                 }
 
                 Text(briefing.archetypeSummary)
@@ -248,8 +266,14 @@ struct AnalyticsOverviewTab: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(curveMode == .level ? "Level Curve" : "Cost Curve")
-                        .font(.headline)
+                    HStack(spacing: 5) {
+                        Text(curveMode == .level ? "Level Curve" : "Cost Curve")
+                            .font(.headline)
+                        InfoPopoverButton(
+                            title: "Level vs. Cost",
+                            message: "Level is the minimum total Resources (+EX) needed to play a card. Cost is how many Resources you rest to pay for it."
+                        )
+                    }
                     if let sel = selectedBucket {
                         Text("\(curveMode.localizedName) \(sel.value): \(sel.totalCount) cards (\(sel.units)U · \(sel.pilots)P · \(sel.commands)C · \(sel.bases)B)")
                             .font(.caption2.weight(.semibold).monospacedDigit())
@@ -278,12 +302,34 @@ struct AnalyticsOverviewTab: View {
                         y: .value("Cards", item.count)
                     )
                     .foregroundStyle(by: .value("Type", item.type.displayName))
+                    .opacity(selectedCurveBucket == nil || selectedCurveBucket == item.value ? 1.0 : 0.35)
+                }
+
+                ForEach(buckets.filter { $0.totalCount > 0 }) { bucket in
+                    PointMark(
+                        x: .value(curveMode.rawValue, bucket.value),
+                        y: .value("Cards", bucket.totalCount)
+                    )
+                    .opacity(0)
+                    .annotation(position: .top, spacing: 2) {
+                        Text("\(bucket.totalCount)")
+                            .font(.caption2.weight(.bold).monospacedDigit())
+                            .foregroundStyle(selectedCurveBucket == bucket.value ? Color.accentColor : Color.secondary)
+                    }
                 }
 
                 if avgValue > 0 {
                     RuleMark(x: .value("Average", avgValue))
                         .foregroundStyle(.secondary.opacity(0.75))
                         .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        .annotation(position: .top, alignment: .center, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                            Text("Avg \(String(format: "%.1f", avgValue))")
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(.regularMaterial, in: Capsule())
+                                .foregroundStyle(.secondary)
+                        }
                 }
             }
             .chartXScale(domain: (Double(minVal) - 0.5)...(Double(maxVal) + 0.5))
@@ -337,21 +383,32 @@ struct AnalyticsOverviewTab: View {
                     GeometryReader { geo in
                         let gapCount = max(0, report.colorBreakdown.count - 1)
                         let usableWidth = max(0, geo.size.width - CGFloat(gapCount) * 2)
+                        let rawWidths = report.colorBreakdown.map { item -> CGFloat in
+                            max(3, usableWidth * CGFloat(item.count) / CGFloat(max(report.mainDeckCount, 1)))
+                        }
+                        let rawSum = max(1, rawWidths.reduce(0, +))
+                        let scale = min(1.0, usableWidth / rawSum)
                         HStack(spacing: 2) {
-                            ForEach(report.colorBreakdown) { item in
-                                let fraction = CGFloat(item.count) / CGFloat(max(report.mainDeckCount, 1))
+                            ForEach(Array(report.colorBreakdown.enumerated()), id: \.element.id) { idx, item in
                                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                                     .fill(item.color?.swiftUIColor ?? .gray)
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 4, style: .continuous)
                                             .strokeBorder(item.color?.contrastStrokeColor ?? .clear, lineWidth: item.color == .white ? 1 : 0)
                                     )
-                                    .frame(width: max(3, usableWidth * fraction))
+                                    .frame(width: rawWidths[idx] * scale)
                             }
                         }
                     }
                     .frame(height: 12)
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(
+                        report.colorBreakdown.map { item in
+                            let pct = Double(item.count) / Double(max(report.mainDeckCount, 1))
+                            return "\(item.displayName) \(item.count), \(pct.percentFormatted)"
+                        }.joined(separator: ", ")
+                    )
 
                     WrappingChipLayout(spacing: 10, lineSpacing: 6) {
                         ForEach(report.colorBreakdown) { item in
@@ -387,19 +444,21 @@ struct AnalyticsOverviewTab: View {
                     ("Bases", CardType.base.systemImage, report.baseCount, CardType.base.accentColor),
                 ].filter { $0.count > 0 }
 
-                ForEach(roleRows, id: \.label) { row in
-                    let pct = Double(row.count) / Double(total)
-                    HStack(spacing: 8) {
-                        Label(row.label, systemImage: row.icon)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(row.tint)
-                            .frame(minWidth: 108, alignment: .leading)
-                            .lineLimit(1)
-                        ProgressView(value: pct)
-                            .tint(row.tint)
-                        Text("\(row.count) (\(pct.percentFormatted))")
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .frame(minWidth: 64, alignment: .trailing)
+                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+                    ForEach(roleRows, id: \.label) { row in
+                        let pct = Double(row.count) / Double(total)
+                        GridRow {
+                            Label(row.label, systemImage: row.icon)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(row.tint)
+                                .lineLimit(1)
+                            ProgressView(value: pct)
+                                .tint(row.tint)
+                                .frame(maxWidth: .infinity)
+                            Text("\(row.count) (\(pct.percentFormatted))")
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .gridColumnAlignment(.trailing)
+                        }
                     }
                 }
 

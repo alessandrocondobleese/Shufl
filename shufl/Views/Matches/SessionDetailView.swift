@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 struct SessionDetailView: View {
     @Environment(\.modelContext) private var modelContext
@@ -8,11 +9,14 @@ struct SessionDetailView: View {
     let session: MatchSession
 
     @State private var showingLogMatch = false
+    @State private var showingEditSession = false
     @State private var includeIrregularGames = false
     @State private var editingMatch: MatchRecord? = nil
     @State private var matchPendingDelete: MatchRecord? = nil
     @State private var showingDeleteSessionConfirm = false
     @State private var pendingDeleteSession = false
+    @State private var toastMessage: String? = nil
+    @State private var copyHapticCount = 0
 
     private var officialSplit: RecordSplit {
         MatchAnalytics.split(session.safeMatches.map(\.analyticsSnapshot), includeIrregular: true)
@@ -182,18 +186,54 @@ struct SessionDetailView: View {
                     Label("Add Round", systemImage: "plus")
                 }
 
-                Button(role: .destructive) {
-                    showingDeleteSessionConfirm = true
+                Menu {
+                    Button {
+                        showingEditSession = true
+                    } label: {
+                        Label("Edit Session", systemImage: "pencil")
+                    }
+
+                    Button {
+                        copySessionReport()
+                    } label: {
+                        Label("Copy Report", systemImage: "doc.on.clipboard")
+                    }
+
+                    Divider()
+
+                    Button(role: .destructive) {
+                        showingDeleteSessionConfirm = true
+                    } label: {
+                        Label("Delete Session", systemImage: "trash")
+                    }
                 } label: {
-                    Label("Delete Session", systemImage: "trash")
+                    Label("More", systemImage: "ellipsis.circle")
                 }
             }
         }
         .sheet(isPresented: $showingLogMatch) {
             QuickLogMatchSheet(preselectedSession: session)
         }
+        .sheet(isPresented: $showingEditSession) {
+            EditSessionSheet(session: session)
+        }
         .sheet(item: $editingMatch) { record in
             QuickLogMatchSheet(editingRecord: record)
+        }
+        .sensoryFeedback(.success, trigger: copyHapticCount)
+        .overlay(alignment: .bottom) {
+            if let toastMessage {
+                Text(toastMessage)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .glassEffect(.regular, in: Capsule())
+                    .padding(.bottom, 14)
+                    .task(id: toastMessage) {
+                        try? await Task.sleep(for: .seconds(2))
+                        self.toastMessage = nil
+                    }
+            }
         }
         .confirmationDialog(
             "Delete this round?",
@@ -206,6 +246,7 @@ struct SessionDetailView: View {
             Button("Delete Round", role: .destructive) {
                 if let target = matchPendingDelete {
                     modelContext.delete(target)
+                    try? modelContext.save()
                 }
                 matchPendingDelete = nil
             }
@@ -228,6 +269,95 @@ struct SessionDetailView: View {
             if pendingDeleteSession {
                 pendingDeleteSession = false
                 modelContext.delete(session)
+                try? modelContext.save()
+            }
+        }
+    }
+
+    private func copySessionReport() {
+        var lines: [String] = []
+        let header = "\(session.displayName) — \(officialSplit.recordString) (\(officialSplit.winRate.percentFormatted))"
+        lines.append(header)
+        var meta: [String] = [session.context.displayName]
+        if !session.location.isEmpty { meta.append(session.location) }
+        meta.append(session.date.formatted(date: .abbreviated, time: .omitted))
+        lines.append(meta.joined(separator: " · "))
+        if !session.notes.isEmpty {
+            lines.append(session.notes)
+        }
+        if !session.safeMatches.isEmpty {
+            lines.append("")
+            for (idx, round) in session.safeMatches.enumerated() {
+                let mul = round.didMulligan ? " · Mulligan" : ""
+                lines.append("R\(idx + 1): \(round.outcome.shortLabel) vs \(round.opponentDisplayLabel) (\(round.resolvedDeckName) v\(round.deckVersionNumber), \(round.turnOrder.shortLabel)\(mul))")
+            }
+        }
+        UIPasteboard.general.string = lines.joined(separator: "\n")
+        copyHapticCount += 1
+        toastMessage = String(localized: "Session report copied")
+    }
+}
+
+private struct EditSessionSheet: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+
+    let session: MatchSession
+
+    @State private var name: String = ""
+    @State private var context: MatchContext = .locals
+    @State private var location: String = ""
+    @State private var date: Date = Date()
+    @State private var notes: String = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Session Info") {
+                    TextField("Session Name", text: $name)
+                    Picker("Play Setting", selection: $context) {
+                        ForEach(MatchContext.allCases) { ctx in
+                            Label(ctx.displayName, systemImage: ctx.systemImage).tag(ctx)
+                        }
+                    }
+                    DatePicker("Date", selection: $date, displayedComponents: [.date])
+                    TextField("Location / Store (optional)", text: $location)
+                }
+
+                Section("Notes") {
+                    TextField("Placing, meta takeaways, tech notes...", text: $notes, axis: .vertical)
+                        .lineLimit(3...6)
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Edit Session")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Save") {
+                        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmed.isEmpty {
+                            session.name = trimmed
+                        }
+                        session.context = context
+                        session.location = location.trimmingCharacters(in: .whitespacesAndNewlines)
+                        session.date = date
+                        session.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+                        try? modelContext.save()
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+            .onAppear {
+                name = session.name
+                context = session.context
+                location = session.location
+                date = session.date
+                notes = session.notes
             }
         }
     }

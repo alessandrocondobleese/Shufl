@@ -50,12 +50,13 @@ private actor ImageDecodeLimiter {
 
     private func cancelWaiter(_ token: UUID) {
         guard let continuation = waiters.removeValue(forKey: token) else { return }
+        waiterOrder.removeAll { $0 == token }
         continuation.resume(returning: false)
     }
 
     func release() {
-        while !waiterOrder.isEmpty {
-            let nextID = waiterOrder.removeFirst()
+        // LIFO scheduling prioritizes newly visible cards during fast scrolling
+        while let nextID = waiterOrder.popLast() {
             if let next = waiters.removeValue(forKey: nextID) {
                 next.resume(returning: true)
                 return
@@ -67,20 +68,22 @@ private actor ImageDecodeLimiter {
 
 private actor InFlightImageTasks {
     private struct Entry {
+        let token: UUID
         let task: Task<UIImage?, Never>
         var refCount: Int
     }
 
     private var entries: [String: Entry] = [:]
 
-    func acquire(key: String, create: () -> Task<UIImage?, Never>) -> Task<UIImage?, Never> {
+    func acquire(key: String, create: (UUID) -> Task<UIImage?, Never>) -> Task<UIImage?, Never> {
         if var existing = entries[key], !existing.task.isCancelled {
             existing.refCount += 1
             entries[key] = existing
             return existing.task
         }
-        let task = create()
-        entries[key] = Entry(task: task, refCount: 1)
+        let token = UUID()
+        let task = create(token)
+        entries[key] = Entry(token: token, task: task, refCount: 1)
         return task
     }
 
@@ -97,8 +100,10 @@ private actor InFlightImageTasks {
         }
     }
 
-    func finish(key: String) {
-        entries.removeValue(forKey: key)
+    func finish(key: String, token: UUID) {
+        if entries[key]?.token == token {
+            entries.removeValue(forKey: key)
+        }
     }
 }
 
@@ -107,8 +112,8 @@ final class CardImageLoader {
     @ObservationIgnored
     private let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
-        cache.countLimit = 600
-        cache.totalCostLimit = 128 * 1024 * 1024
+        cache.countLimit = 450
+        cache.totalCostLimit = 80 * 1024 * 1024
         return cache
     }()
 
@@ -121,8 +126,25 @@ final class CardImageLoader {
     @ObservationIgnored
     private let inFlight = InFlightImageTasks()
 
+    @ObservationIgnored
+    private var memoryWarningObserver: (any NSObjectProtocol)?
+
     init(bundle: Bundle = .main) {
         self.imageBundleURL = bundle.url(forResource: "CardImages", withExtension: "bundle")
+        let cacheRef = self.cache
+        self.memoryWarningObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: nil
+        ) { _ in
+            cacheRef.removeAllObjects()
+        }
+    }
+
+    deinit {
+        if let observer = memoryWarningObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     func cachedImage(imageName: String, size: CardImageSize) -> UIImage? {
@@ -139,10 +161,10 @@ final class CardImageLoader {
         }
 
         let keyStr = key as String
-        let task = await inFlight.acquire(key: keyStr) {
-            Task { [limiter, cache, inFlight] in
+        let task = await inFlight.acquire(key: keyStr) { token in
+            Task.detached(priority: .userInitiated) { [limiter, cache, inFlight] in
                 defer {
-                    Task { await inFlight.finish(key: keyStr) }
+                    Task { await inFlight.finish(key: keyStr, token: token) }
                 }
                 let acquired = await limiter.acquire()
                 guard acquired else { return nil }

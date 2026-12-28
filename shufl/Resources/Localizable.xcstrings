@@ -26,6 +26,9 @@
       },
       "shouldTranslate": false
     },
+    "%@ %lld:": {
+      "shouldTranslate": false
+    },
     "%@ %lld: %lld cards (%lldU · %lldP · %lldC · %lldB)": {
       "localizations": {
         "en": {
@@ -169,6 +172,7 @@
       }
     },
     "%@ Shield %lld": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -216,6 +220,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ supera el límite de 4 copias entre variantes."
+          }
+        }
+      }
+    },
+    "%@ filter": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtro %@"
           }
         }
       }
@@ -429,6 +443,22 @@
         }
       }
     },
+    "%@ · %lld saved hands": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ · %2$lld saved hands"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$lld manos guardadas"
+          }
+        }
+      }
+    },
     "%@ · Medium sample": {
       "localizations": {
         "es": {
@@ -469,6 +499,25 @@
         }
       },
       "shouldTranslate": false
+    },
+    "%@: %@ (%@%@ pp)": {
+      "shouldTranslate": false
+    },
+    "%@: %@, record %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@: %2$@, record %3$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@, récord %3$@"
+          }
+        }
+      }
     },
     "%@: %lld (%@)": {
       "localizations": {
@@ -545,6 +594,7 @@
       "shouldTranslate": false
     },
     "%lld Keeps · %lld Mulligans · %@ LOO match": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -556,6 +606,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$lld Keeps · %2$lld Mulligans · %3$@ acierto LOO"
+          }
+        }
+      }
+    },
+    "%lld Keeps · %lld Mulligans · %@ accuracy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld Keeps · %2$lld Mulligans · %3$@ accuracy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld Keeps · %2$lld Mulligans · %3$@ precisión"
           }
         }
       }
@@ -1001,6 +1067,22 @@
         }
       }
     },
+    "%lld/%lld colors": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld/%2$lld colors"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$lld colores"
+          }
+        }
+      }
+    },
     "%lld/%lld left · %@": {
       "localizations": {
         "en": {
@@ -1034,6 +1116,9 @@
       }
     },
     "%lld/100": {
+      "shouldTranslate": false
+    },
+    "%lld/4": {
       "shouldTranslate": false
     },
     "%lld/50": {
@@ -1101,16 +1186,25 @@
       },
       "shouldTranslate": false
     },
-    "(%lld %@)": {
+    "(%lld games)": {
       "localizations": {
-        "en": {
+        "es": {
           "stringUnit": {
-            "state": "new",
-            "value": "(%1$lld %2$@)"
+            "state": "translated",
+            "value": "(%lld partidas)"
           }
         }
-      },
-      "shouldTranslate": false
+      }
+    },
+    "(1 game)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(1 partida)"
+          }
+        }
+      }
     },
     "+%lld": {
       "shouldTranslate": false
@@ -1168,6 +1262,9 @@
           }
         }
       }
+    },
+    "0% — 50% — 100%": {
+      "shouldTranslate": false
     },
     "1 Link Unit has no matching Pilot in the deck (%@).": {
       "localizations": {
@@ -1441,6 +1538,9 @@
     "A": {
       "shouldTranslate": false
     },
+    "A %lld → B %lld (%@)": {
+      "shouldTranslate": false
+    },
     "A: %@": {
       "shouldTranslate": false
     },
@@ -1582,6 +1682,16 @@
         }
       }
     },
+    "Add 1 Copy": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar 1 copia"
+          }
+        }
+      }
+    },
     "Add 1 EX Resource": {
       "localizations": {
         "es": {
@@ -1612,6 +1722,26 @@
         }
       }
     },
+    "Add 1 copy to %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar 1 copia a %@"
+          }
+        }
+      }
+    },
+    "Add 1 extra Shield (up to 8)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar 1 Escudo extra (hasta 8)"
+          }
+        }
+      }
+    },
     "Add 1 more card to reach 50.": {
       "localizations": {
         "es": {
@@ -1638,6 +1768,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agrega cartas al Main Deck en ambas listas antes de comparar jugabilidad."
+          }
+        }
+      }
+    },
+    "Add Playset (4×)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar playset (4×)"
           }
         }
       }
@@ -1759,6 +1899,7 @@
       }
     },
     "Added %@ to %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1770,6 +1911,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se agregó %1$@ a %2$@"
+          }
+        }
+      }
+    },
+    "Added 1× %@ to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Added 1× %1$@ to %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregada 1× %1$@ a %2$@"
           }
         }
       }
@@ -1850,7 +2007,18 @@
         }
       }
     },
+    "All Play Modes": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los modos"
+          }
+        }
+      }
+    },
     "All Settings": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
@@ -1926,6 +2094,16 @@
         }
       }
     },
+    "Already at 4/4 copies in Main Deck. Choose another card to add.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya tienes 4/4 copias en el Main Deck. Elige otra carta para agregar."
+          }
+        }
+      }
+    },
     "Analytics": {
       "localizations": {
         "es": {
@@ -1986,6 +2164,26 @@
         }
       }
     },
+    "Any Play": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cualquier jugada"
+          }
+        }
+      }
+    },
+    "Any Play: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cualquier jugada: %@"
+          }
+        }
+      }
+    },
     "Any Trait": {
       "localizations": {
         "es": {
@@ -2026,6 +2224,36 @@
         }
       }
     },
+    "Apple Intelligence is ready on this device to write a custom tactical summary.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence está listo en este dispositivo para escribir un resumen táctico personalizado."
+          }
+        }
+      }
+    },
+    "Apple Intelligence is turned off in iOS Settings. Using Shufl's offline Smart Summary.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence está desactivado en Ajustes de iOS. Usando el Resumen rápido offline de Shufl."
+          }
+        }
+      }
+    },
+    "Apple Intelligence model is still downloading on this device. Using offline Smart Summary for now.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo de Apple Intelligence aún se está descargando en este dispositivo. Usando Resumen rápido offline por ahora."
+          }
+        }
+      }
+    },
     "Apply Swap to Deck": {
       "localizations": {
         "es": {
@@ -2042,6 +2270,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Arquetipo"
+          }
+        }
+      }
+    },
+    "Artwork": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arte"
           }
         }
       }
@@ -2106,6 +2344,16 @@
         }
       }
     },
+    "Auto-backup before replacing deck list": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respaldo automático antes de reemplazar la lista"
+          }
+        }
+      }
+    },
     "Available Artwork Variants": {
       "localizations": {
         "es": {
@@ -2122,6 +2370,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Promedio"
+          }
+        }
+      }
+    },
+    "Avg %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prom. %@"
           }
         }
       }
@@ -2253,6 +2511,16 @@
     "Base": {
       "shouldTranslate": false
     },
+    "Base (%lld HP · −1 Shield)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base (%lld HP · −1 Escudo)"
+          }
+        }
+      }
+    },
     "Base (%lld HP)": {
       "localizations": {
         "es": {
@@ -2274,11 +2542,22 @@
       }
     },
     "Baseline": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Referencia"
+          }
+        }
+      }
+    },
+    "Baseline (A)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Referencia (A)"
           }
         }
       }
@@ -2289,6 +2568,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bases OK"
+          }
+        }
+      }
+    },
+    "Before Import": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antes de importar"
           }
         }
       }
@@ -2394,7 +2683,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rota"
+            "value": "Roto"
           }
         }
       }
@@ -2594,6 +2883,16 @@
         }
       }
     },
+    "Card catalog file is missing from the app bundle.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontró el catálogo de cartas en la app."
+          }
+        }
+      }
+    },
     "Card code & name copied": {
       "localizations": {
         "es": {
@@ -2715,11 +3014,22 @@
       }
     },
     "Choose %@ Base": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Elegir Base (%@)"
+          }
+        }
+      }
+    },
+    "Choose Artwork": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir arte"
           }
         }
       }
@@ -2739,7 +3049,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elegir carta para agregar"
+            "value": "Elegir carta"
           }
         }
       }
@@ -2794,6 +3104,26 @@
         }
       }
     },
+    "Choose opponent Base": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir Base del rival"
+          }
+        }
+      }
+    },
+    "Choose your Base": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir tu Base"
+          }
+        }
+      }
+    },
     "Clean, balanced card mix for your opening turns.": {
       "localizations": {
         "es": {
@@ -2824,12 +3154,52 @@
         }
       }
     },
+    "Clear Link query": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpiar búsqueda de Link"
+          }
+        }
+      }
+    },
+    "Clear Search": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpiar búsqueda"
+          }
+        }
+      }
+    },
+    "Clear search": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpiar búsqueda"
+          }
+        }
+      }
+    },
     "Clear search text": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Borrar búsqueda"
+          }
+        }
+      }
+    },
+    "Clear trait search": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpiar búsqueda de traits"
           }
         }
       }
@@ -3044,7 +3414,24 @@
         }
       }
     },
+    "Comparing %@ (A) → %@ (B)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Comparing %1$@ (A) → %2$@ (B)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparando %1$@ (A) → %2$@ (B)"
+          }
+        }
+      }
+    },
     "Comparing %@ (A) → Current Draft (B)": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
@@ -3126,6 +3513,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copiar imagen"
+          }
+        }
+      }
+    },
+    "Copy Report": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar reporte"
           }
         }
       }
@@ -3232,6 +3629,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo cargar la imagen"
+          }
+        }
+      }
+    },
+    "Could not read the card catalog: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer el catálogo de cartas: %@"
           }
         }
       }
@@ -3396,6 +3803,16 @@
         }
       }
     },
+    "Date": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fecha"
+          }
+        }
+      }
+    },
     "Deal an opening hand to evaluate.": {
       "localizations": {
         "es": {
@@ -3481,7 +3898,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Historial y cambios del mazo"
+            "value": "Historial del mazo"
           }
         }
       }
@@ -3592,12 +4009,42 @@
         }
       }
     },
+    "Deck duplicated": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mazo duplicado"
+          }
+        }
+      }
+    },
     "Deck list copied to clipboard": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Lista copiada al portapapeles"
+          }
+        }
+      }
+    },
+    "Deck list updated": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista del mazo actualizada"
+          }
+        }
+      }
+    },
+    "Deck name (optional — colors alone work too)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre del mazo (opcional — basta con los colores)"
           }
         }
       }
@@ -3852,6 +4299,16 @@
         }
       }
     },
+    "Deploy Keeping Shields": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desplegar sin quitar Escudos"
+          }
+        }
+      }
+    },
     "Deploy Only (Keep Shields)": {
       "localizations": {
         "es": {
@@ -3912,7 +4369,18 @@
         }
       }
     },
+    "Differs · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Difiere · %@"
+          }
+        }
+      }
+    },
     "Differs · %lld hands": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
@@ -4207,6 +4675,16 @@
         }
       }
     },
+    "Edit Session": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar sesión"
+          }
+        }
+      }
+    },
     "Effective Pilots: %lld · Commands: %lld · Note: Dual Pilot/Commands carry 0 Burst.": {
       "localizations": {
         "en": {
@@ -4243,6 +4721,16 @@
         }
       }
     },
+    "End Opp Turn → You (+1 Res & Active)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fin turno rival → Tú (+1 Res y activar)"
+          }
+        }
+      }
+    },
     "End Turn": {
       "localizations": {
         "es": {
@@ -4254,6 +4742,7 @@
       }
     },
     "End Turn (+1 Res & Untap)": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
@@ -4269,6 +4758,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Salir sin guardar"
+          }
+        }
+      }
+    },
+    "End Your Turn → Opp (+1 Res & Active)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fin de tu turno → Rival (+1 Res y activar)"
           }
         }
       }
@@ -4318,7 +4817,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probabilidades exactas de robo"
+            "value": "Probabilidades de robo"
           }
         }
       }
@@ -4403,6 +4902,62 @@
         }
       }
     },
+    "Fill to 4×": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llenar a 4×"
+          }
+        }
+      }
+    },
+    "Fill to 4× (+%lld)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llenar a 4× (+%lld)"
+          }
+        }
+      }
+    },
+    "Fill to 4× Playset": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llenar a playset (4×)"
+          }
+        }
+      }
+    },
+    "Filled %@ to 4×": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ completada a 4×"
+          }
+        }
+      }
+    },
+    "Filled %@ to 4× in %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Filled %1$@ to 4× in %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ completada a 4× en %2$@"
+          }
+        }
+      }
+    },
     "Filter": {
       "localizations": {
         "es": {
@@ -4423,6 +4978,26 @@
         }
       }
     },
+    "Filters": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtros"
+          }
+        }
+      }
+    },
+    "Filters, %lld active": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtros, %lld activos"
+          }
+        }
+      }
+    },
     "Final Hand": {
       "localizations": {
         "es": {
@@ -4439,6 +5014,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Valoración de mano final"
+          }
+        }
+      }
+    },
+    "Find Matching Pilots": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar Pilots compatibles"
           }
         }
       }
@@ -4493,12 +5078,38 @@
         }
       }
     },
+    "Flip Swap": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invertir cambio"
+          }
+        }
+      }
+    },
     "Format Avg": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Prom. formato"
+          }
+        }
+      }
+    },
+    "Format avg: %@ AP / %@ HP": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Format avg: %1$@ AP / %2$@ HP"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prom. formato: %1$@ AP / %2$@ HP"
           }
         }
       }
@@ -4583,6 +5194,16 @@
         }
       }
     },
+    "Go to Builder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir al constructor"
+          }
+        }
+      }
+    },
     "Going 1st": {
       "localizations": {
         "es": {
@@ -4624,7 +5245,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "% de victorias al ir 1°: %1$@ (%2$@)"
+            "value": "Victorias al ir 1°: %1$@ (%2$@)"
           }
         }
       }
@@ -4655,6 +5276,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ir 1° vs Ir 2°"
+          }
+        }
+      }
+    },
+    "Going 1st: starts with 1 active Resource & draws on Turn 1. Both start with 6 Shields + EX Base (3 HP).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir 1°: empiezas con 1 Resource activo y robas en Turno 1. Ambos inician con 6 Escudos + EX Base (3 HP)."
           }
         }
       }
@@ -4690,7 +5321,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "% de victorias al ir 2°: %1$@ (%2$@)"
+            "value": "Victorias al ir 2°: %1$@ (%2$@)"
           }
         }
       }
@@ -4701,6 +5332,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Al ir 2°, empiezas con 1 EX Resource (alcanzas cada nivel 1 turno antes, con 1 robo menos)."
+          }
+        }
+      }
+    },
+    "Going 2nd: starts with 1 single-use EX Resource (+1 Lv/Cost). Both start with 6 Shields + EX Base (3 HP).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir 2°: empiezas con 1 EX Resource de un uso (+1 Lv/Costo). Ambos inician con 6 Escudos + EX Base (3 HP)."
           }
         }
       }
@@ -4716,11 +5357,32 @@
       }
     },
     "Green = playable now": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Verde = jugable ahora"
+          }
+        }
+      }
+    },
+    "Green = playable · Hold card to play (Res: %lld)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verde = jugable · Mantén para jugar (Res: %lld)"
+          }
+        }
+      }
+    },
+    "Green/Red = statistically significant change (95% McNemar test). Toggle Going 1st / 2nd above to compare both turn orders.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verde/Rojo = cambio estadísticamente significativo (prueba McNemar 95%). Cambia entre Ir 1° / 2° arriba para comparar ambos órdenes."
           }
         }
       }
@@ -4891,6 +5553,26 @@
         }
       }
     },
+    "Hide advice first to practice Keep vs. Mulligan": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oculta la recomendación primero para practicar Keep vs. Mulligan"
+          }
+        }
+      }
+    },
+    "Highest Win Rate": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mayor % de victorias"
+          }
+        }
+      }
+    },
     "History: %@ Win Rate on kept hands vs %@ after mulligans (informational).": {
       "localizations": {
         "en": {
@@ -4959,6 +5641,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Importar"
+          }
+        }
+      }
+    },
+    "Import / Replace List...": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar / Reemplazar lista..."
           }
         }
       }
@@ -5193,12 +5885,22 @@
         }
       }
     },
+    "Inspect Card": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver carta"
+          }
+        }
+      }
+    },
     "Intact": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Intactos"
+            "value": "Intacto"
           }
         }
       }
@@ -5379,7 +6081,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "% sin Mulligan"
+            "value": "Victorias (Keep)"
           }
         }
       }
@@ -5498,6 +6200,16 @@
         }
       }
     },
+    "Last 10 line unlocks at 10 games": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La línea de últimos 10 se activa con 10 partidas"
+          }
+        }
+      }
+    },
     "Last 25": {
       "localizations": {
         "es": {
@@ -5548,6 +6260,16 @@
         }
       }
     },
+    "Level = Total Resources + EX Resources. EX Resources (0–5) are single-use tokens that add +1 Level and +1 Cost until spent. EX Base starts at 3 HP and blocks damage before your 6 Shields.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level = Resources totales + EX Resources. Los EX Resources (0–5) son fichas de un uso que suman +1 Level y +1 Costo hasta gastarse. EX Base inicia con 3 HP y absorbe daño antes de tus 6 Escudos."
+          }
+        }
+      }
+    },
     "Level Curve": {
       "localizations": {
         "es": {
@@ -5578,6 +6300,26 @@
         }
       }
     },
+    "Level is the minimum total Resources (+EX) needed to play a card. Cost is how many Resources you rest to pay for it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level es el mínimo de Resources totales (+EX) para jugar una carta. Costo es cuántos Resources descansas para pagarla."
+          }
+        }
+      }
+    },
+    "Level vs. Cost": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level vs. Costo"
+          }
+        }
+      }
+    },
     "Level ↑": {
       "localizations": {
         "es": {
@@ -5598,6 +6340,16 @@
         }
       }
     },
+    "Level, Resources & EX": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level, Resources y EX"
+          }
+        }
+      }
+    },
     "Limit to Deck Colors": {
       "localizations": {
         "es": {
@@ -5614,6 +6366,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link / T2"
+          }
+        }
+      }
+    },
+    "Link Level": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nivel de Link"
           }
         }
       }
@@ -5714,6 +6476,16 @@
         }
       }
     },
+    "Link Ready": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link listo"
+          }
+        }
+      }
+    },
     "Link Requirement": {
       "localizations": {
         "es": {
@@ -5760,6 +6532,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link o jugada T2"
+          }
+        }
+      }
+    },
+    "Link-ready Level": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nivel de Link listo"
           }
         }
       }
@@ -5916,6 +6698,26 @@
         }
       }
     },
+    "Log %lld Keeps to unlock": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra %lld Keeps para desbloquear"
+          }
+        }
+      }
+    },
+    "Log %lld Mulligans to unlock": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra %lld Mulligans para desbloquear"
+          }
+        }
+      }
+    },
     "Log %lld more hands in Quiz Mode to unlock Your Model (currently %lld Keeps, %lld Mulligans).": {
       "localizations": {
         "en": {
@@ -5928,6 +6730,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Registra %1$lld manos más en modo Quiz para desbloquear tu modelo (llevas %2$lld Keeps y %3$lld Mulligans)."
+          }
+        }
+      }
+    },
+    "Log 1 Keep to unlock": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra 1 Keep para desbloquear"
+          }
+        }
+      }
+    },
+    "Log 1 Mulligan to unlock": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra 1 Mulligan para desbloquear"
           }
         }
       }
@@ -6062,6 +6884,22 @@
     },
     "Lv.%lld": {
       "shouldTranslate": false
+    },
+    "Lv.%lld (%lld copies): %@ AP / %@ HP (%@%@ vs format)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Lv.%1$lld (%2$lld copies): %3$@ AP / %4$@ HP (%5$@%6$@ vs format)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lv.%1$lld (%2$lld copias): %3$@ AP / %4$@ HP (%5$@%6$@ vs formato)"
+          }
+        }
+      }
     },
     "Lv.%lld · %lld Active%@": {
       "localizations": {
@@ -6244,6 +7082,16 @@
         }
       }
     },
+    "Main Deck Bases add 1 Shield to hand": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las Bases del Main Deck agregan 1 Escudo a tu mano"
+          }
+        }
+      }
+    },
     "Main Deck Bases normally add 1 of your Shields to your hand when deployed.": {
       "localizations": {
         "es": {
@@ -6409,12 +7257,23 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compatibles con mis Links"
+            "value": "Con mis Links"
+          }
+        }
+      }
+    },
+    "Matches · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coincide · %@"
           }
         }
       }
     },
     "Matches · %lld hands": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
@@ -6550,6 +7409,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Más"
+          }
+        }
+      }
+    },
+    "More Details (Optional)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más detalles (Opcional)"
           }
         }
       }
@@ -6720,6 +7589,16 @@
         }
       }
     },
+    "Muted = <5 games": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atenuado = <5 partidas"
+          }
+        }
+      }
+    },
     "My Gundam Deck": {
       "localizations": {
         "es": {
@@ -6740,12 +7619,32 @@
         }
       }
     },
+    "Name (A–Z)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre (A–Z)"
+          }
+        }
+      }
+    },
     "Name (e.g. Friday Locals)": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Nombre (ej. Torneo del viernes)"
+          }
+        }
+      }
+    },
+    "Need %lld more": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan %lld"
           }
         }
       }
@@ -6856,6 +7755,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Prob. próximo robo (%lld sin ver)"
+          }
+        }
+      }
+    },
+    "Next Quiz": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente"
           }
         }
       }
@@ -6990,6 +7899,16 @@
         }
       }
     },
+    "No Matching Decks": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin mazos coincidentes"
+          }
+        }
+      }
+    },
     "No Matching Link Pilot": {
       "localizations": {
         "es": {
@@ -7026,6 +7945,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sin rondas registradas"
+          }
+        }
+      }
+    },
+    "No Saved Hands": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin manos guardadas"
           }
         }
       }
@@ -7246,12 +8175,32 @@
         }
       }
     },
+    "Notes": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notas"
+          }
+        }
+      }
+    },
     "Notes (misplays, key turns, tech cards...)": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Notas (errores, turnos clave, cartas tech...)"
+          }
+        }
+      }
+    },
+    "OT +%@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TE +%@"
           }
         }
       }
@@ -7311,7 +8260,27 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "IA en el dispositivo"
+            "value": "IA local"
+          }
+        }
+      }
+    },
+    "On-device AI couldn't complete right now — showing Smart Summary instead.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA local no pudo completarse ahora — mostrando Resumen rápido."
+          }
+        }
+      }
+    },
+    "On-device Apple Intelligence is not supported on this device. Using Shufl's offline Smart Summary.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence local no es compatible con este dispositivo. Usando el Resumen rápido offline de Shufl."
           }
         }
       }
@@ -7366,6 +8335,16 @@
         }
       }
     },
+    "Opening 5 (w/ Mulligan): %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mano inicial de 5 (con Mulligan): %@"
+          }
+        }
+      }
+    },
     "Opening 5 · Tap card for details": {
       "localizations": {
         "es": {
@@ -7396,6 +8375,22 @@
         }
       }
     },
+    "Opening hand health: %@ hit, %@ miss": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Opening hand health: %1$@ hit, %2$@ miss"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salud de mano inicial: %1$@ acierto, %2$@ fallo"
+          }
+        }
+      }
+    },
     "Opp T%lld": {
       "localizations": {
         "es": {
@@ -7407,11 +8402,22 @@
       }
     },
     "Opp T1 · Only [Action] plays now": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Rival T1 · Solo [Action] ahora"
+          }
+        }
+      }
+    },
+    "Opp's T1 ([Action] only) · Tap Draw (T1) for your turn": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "T1 del rival (solo [Action]) · Toca Robar (T1) para tu turno"
           }
         }
       }
@@ -7476,6 +8482,16 @@
         }
       }
     },
+    "Opponent Shield %lld": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escudo %lld del rival"
+          }
+        }
+      }
+    },
     "Opponent wins High Roll — they choose 1st or 2nd": {
       "localizations": {
         "es": {
@@ -7492,6 +8508,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mazo rival (ej. Azul/Blanco Wing, Zeon Rush)"
+          }
+        }
+      }
+    },
+    "Optional reference area for EX Base, EX Resource, and Unit Tokens deployed by your Main Deck.\n%@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zona opcional de referencia para EX Base, EX Resource y Unit Tokens que despliega tu Main Deck.\n%@"
+          }
+        }
+      }
+    },
+    "Optional: leave empty to use generic table Resources, or add exactly 10 Resource cards.\n%@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opcional: déjalo vacío para usar Resources genéricos en mesa, o agrega exactamente 10 cartas Resource.\n%@"
           }
         }
       }
@@ -7526,6 +8562,16 @@
         }
       }
     },
+    "Outcome": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resultado"
+          }
+        }
+      }
+    },
     "Over %lld games (%@, %@ win rate): %@ going 1st vs %@ going 2nd.": {
       "localizations": {
         "en": {
@@ -7538,6 +8584,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "En %1$lld partidas (%2$@, %3$@ de victorias): %4$@ al ir 1° vs %5$@ al ir 2°."
+          }
+        }
+      }
+    },
+    "Over 4 copies": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más de 4 copias"
           }
         }
       }
@@ -7558,6 +8614,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "General"
+          }
+        }
+      }
+    },
+    "Overall %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total %@"
+          }
+        }
+      }
+    },
+    "Override": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajuste propio"
           }
         }
       }
@@ -7613,6 +8689,7 @@
       }
     },
     "Paste": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
@@ -7658,6 +8735,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elige un Starter Set para precargar una plantilla de 50 cartas. Las copias se reparten de forma uniforme; ajústalas a tu caja física."
+          }
+        }
+      }
+    },
+    "Picks borderline hands or hands where Shufl Advisor and Your Model disagree so every practice hand teaches you more.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige manos límite o donde Shufl Advisor y Tu modelo no coinciden para que cada mano de práctica aporte más."
           }
         }
       }
@@ -7722,6 +8809,16 @@
         }
       }
     },
+    "Placing, meta takeaways, tech notes...": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posición, notas del meta, techs..."
+          }
+        }
+      }
+    },
     "Play": {
       "localizations": {
         "es": {
@@ -7732,12 +8829,32 @@
         }
       }
     },
+    "Play Card (Cost %lld)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jugar carta (Costo %lld)"
+          }
+        }
+      }
+    },
     "Play Live": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Jugar en vivo"
+          }
+        }
+      }
+    },
+    "Play Out (T1)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jugar (T1)"
           }
         }
       }
@@ -7828,12 +8945,32 @@
         }
       }
     },
+    "Played (%lld) · Tap to return to hand": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jugadas (%lld) · Toca para devolver a mano"
+          }
+        }
+      }
+    },
     "Point": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Punto"
+          }
+        }
+      }
+    },
+    "Practice in Quiz Mode to train Your Model on this deck.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Practica en Modo Quiz para entrenar Tu modelo en este mazo."
           }
         }
       }
@@ -7978,6 +9115,16 @@
         }
       }
     },
+    "Quiz": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quiz"
+          }
+        }
+      }
+    },
     "Quiz Call": {
       "localizations": {
         "es": {
@@ -8034,6 +9181,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Partidas recientes (%lld)"
+          }
+        }
+      }
+    },
+    "Recently Updated": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizados recientemente"
           }
         }
       }
@@ -8101,11 +9258,22 @@
       }
     },
     "Refresh": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Actualizar"
+          }
+        }
+      }
+    },
+    "Regenerate": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regenerar"
           }
         }
       }
@@ -8136,12 +9304,32 @@
         }
       }
     },
+    "Remove %lld": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quita %lld"
+          }
+        }
+      }
+    },
     "Remove %lld cards to return to 50.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Quita %lld cartas para volver a 50."
+          }
+        }
+      }
+    },
+    "Remove 1 Copy": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar 1 copia"
           }
         }
       }
@@ -8166,12 +9354,42 @@
         }
       }
     },
+    "Remove 1 copy from %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar 1 copia de %@"
+          }
+        }
+      }
+    },
     "Remove 1 copy of %@": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Quitar 1 copia de %@"
+          }
+        }
+      }
+    },
+    "Remove 1 extra Shield": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar 1 Escudo extra"
+          }
+        }
+      }
+    },
+    "Remove All": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar todas"
           }
         }
       }
@@ -8186,12 +9404,94 @@
         }
       }
     },
+    "Removed %lld× %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Removed %1$lld× %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitadas %1$lld× %2$@"
+          }
+        }
+      }
+    },
+    "Removed 1× %@ from %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Removed 1× %1$@ from %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitada 1× %1$@ de %2$@"
+          }
+        }
+      }
+    },
     "Rename Deck": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Renombrar mazo"
+          }
+        }
+      }
+    },
+    "Replace": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reemplazar"
+          }
+        }
+      }
+    },
+    "Replace Deck List": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reemplazar lista del mazo"
+          }
+        }
+      }
+    },
+    "Replaces cards in \"%@\" in place. A backup snapshot will be saved automatically and your chosen artwork variants will be preserved.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reemplaza las cartas de \"%@\" directamente. Se guardará una versión de respaldo automática y se conservarán tus variantes de arte elegidas."
+          }
+        }
+      }
+    },
+    "Replay": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repetir"
+          }
+        }
+      }
+    },
+    "Replay same opening hand": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repetir la misma mano inicial"
           }
         }
       }
@@ -8212,6 +9512,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Requiere: %@"
+          }
+        }
+      }
+    },
+    "Res %lld/10": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Res %lld/10"
           }
         }
       }
@@ -8287,6 +9597,7 @@
       }
     },
     "Reset Training Data": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
@@ -8476,6 +9787,16 @@
         }
       }
     },
+    "Review Saved Hands (%lld)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar manos guardadas (%lld)"
+          }
+        }
+      }
+    },
     "Roll 2 Dice": {
       "localizations": {
         "es": {
@@ -8536,12 +9857,32 @@
         }
       }
     },
+    "Same": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Igual"
+          }
+        }
+      }
+    },
     "Save": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Guardar"
+          }
+        }
+      }
+    },
+    "Save & Rematch Same Opponent": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar y revancha vs mismo rival"
           }
         }
       }
@@ -8586,6 +9927,36 @@
         }
       }
     },
+    "Save unsaved changes as version %lld": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar cambios pendientes como versión %lld"
+          }
+        }
+      }
+    },
+    "Save v%lld": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar v%lld"
+          }
+        }
+      }
+    },
+    "Saved Training Hands": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manos de entrenamiento"
+          }
+        }
+      }
+    },
     "Score Breakdown": {
       "localizations": {
         "es": {
@@ -8626,6 +9997,16 @@
         }
       }
     },
+    "Search decks...": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar mazos..."
+          }
+        }
+      }
+    },
     "Search name, code, trait, pilot, effect...": {
       "localizations": {
         "es": {
@@ -8652,6 +10033,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sección"
+          }
+        }
+      }
+    },
+    "Seen %lld": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vistas %lld"
           }
         }
       }
@@ -8688,6 +10079,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elegir mazo"
+          }
+        }
+      }
+    },
+    "Selected": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seleccionado"
           }
         }
       }
@@ -8750,6 +10151,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sesión / Evento"
+          }
+        }
+      }
+    },
+    "Session Info": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datos de la sesión"
+          }
+        }
+      }
+    },
+    "Session Name": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de la sesión"
+          }
+        }
+      }
+    },
+    "Session report copied": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reporte de sesión copiado"
           }
         }
       }
@@ -8865,6 +10296,7 @@
       }
     },
     "Shields (%lld/6)": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
@@ -8880,6 +10312,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mostrar"
+          }
+        }
+      }
+    },
+    "Show %lld Cards": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar %lld cartas"
+          }
+        }
+      }
+    },
+    "Show 1 Card": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar 1 carta"
           }
         }
       }
@@ -8937,7 +10389,18 @@
     "Shufl Advisor": {
       "shouldTranslate": false
     },
+    "Shufl Advisor scores your opening 5 using your deck's curve, simulated starts, Link/Trait combos, draw odds, and match history — without peeking at Shields.\n\nYour Model learns your Keep vs. Mulligan preferences on-device from your Quiz Mode decisions and style overrides. It unlocks after 10 hands (at least 2 Keeps and 2 Mulligans), using this deck first or your speed-matched style across decks.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shufl Advisor puntúa tu mano inicial de 5 usando la curva de tu mazo, inicios simulados, combos de Link/Traits, probabilidades de robo e historial de partidas — sin ver tus Escudos.\n\nTu modelo aprende tus preferencias de Keep vs. Mulligan en el dispositivo con tus decisiones en Modo Quiz y tus ajustes de estilo. Se desbloquea tras 10 manos (al menos 2 Keeps y 2 Mulligans), usando primero este mazo o tu estilo global de velocidad similar."
+          }
+        }
+      }
+    },
     "Shufl Advisor scores your opening 5 using your deck's curve, simulated starts, Link/Trait combos, draw odds, and match history — without peeking at Shields.\n\nYour Model trains on-device from your Quiz Mode decisions and style overrides using regularized logistic regression. It unlocks after 10 hands (at least 2 Keeps and 2 Mulligans), using this deck first or your speed-matched style across decks.": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
@@ -9027,6 +10490,26 @@
         }
       }
     },
+    "Smart Pick · Advisors Disagree": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selección inteligente · Discrepancia"
+          }
+        }
+      }
+    },
+    "Smart Pick · Borderline": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selección inteligente · Mano límite"
+          }
+        }
+      }
+    },
     "Smart Summary": {
       "localizations": {
         "es": {
@@ -9053,6 +10536,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Curva T1–3 fluida"
+          }
+        }
+      }
+    },
+    "Smooth T2 Curve": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suavizar curva T2"
           }
         }
       }
@@ -9103,6 +10596,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ordenar por"
+          }
+        }
+      }
+    },
+    "Sort Decks": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordenar mazos"
           }
         }
       }
@@ -9303,6 +10806,16 @@
         }
       }
     },
+    "Summary Engine": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motor de resumen"
+          }
+        }
+      }
+    },
     "Suspected Cheat": {
       "localizations": {
         "es": {
@@ -9345,6 +10858,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cambio aplicado: –%1$lld× %2$@ → +%3$lld× %4$@"
+          }
+        }
+      }
+    },
+    "Swipe left on any hand to remove it from Your Model's training data.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desliza a la izquierda en cualquier mano para eliminarla de los datos de Tu modelo."
           }
         }
       }
@@ -9401,6 +10924,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sinergias"
+          }
+        }
+      }
+    },
+    "T%lld Link %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "T%1$lld Link %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link T%1$lld %2$@"
+          }
+        }
+      }
+    },
+    "T1 Unit %@ · T2 Unit %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "T1 Unit %1$@ · T2 Unit %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unit T1 %1$@ · Unit T2 %2$@"
           }
         }
       }
@@ -9501,6 +11056,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Toca para entrenar en modo Quiz"
+          }
+        }
+      }
+    },
+    "Target (B)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destino (B)"
           }
         }
       }
@@ -9671,6 +11236,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modelo de este mazo"
+          }
+        }
+      }
+    },
+    "This deck has no cards yet — add cards for live draw odds, or switch to Tabletop 2P.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este mazo aún no tiene cartas — agrega cartas para ver probabilidades en vivo o cambia a Mesa 2J."
           }
         }
       }
@@ -9983,6 +11558,16 @@
         }
       }
     },
+    "Tournament Legal First": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legales de torneo primero"
+          }
+        }
+      }
+    },
     "Track your Gundam TCG games in seconds to uncover win rates, Going 1st vs 2nd splits, and matchup trends.": {
       "localizations": {
         "es": {
@@ -10078,7 +11663,17 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "% real estimado"
+            "value": "Victorias est."
+          }
+        }
+      }
+    },
+    "Try a different search term.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba con otro término de búsqueda."
           }
         }
       }
@@ -10103,7 +11698,18 @@
         }
       }
     },
+    "Try selecting All Decks or All Play Modes.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba seleccionar Todos los mazos o Todos los modos."
+          }
+        }
+      }
+    },
     "Try selecting All Decks or All Settings.": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
@@ -10129,6 +11735,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link Turno %lld"
+          }
+        }
+      }
+    },
+    "Turn %lld: %@ any play, %@ unit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Turn %1$lld: %2$@ any play, %3$@ unit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turno %1$lld: %2$@ cualquier jugada, %3$@ Unit"
+          }
+        }
+      }
+    },
+    "Turn %lld: %@ any play, %@ unit, %@ link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Turn %1$lld: %2$@ any play, %3$@ unit, %4$@ link"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turno %1$lld: %2$@ cualquier jugada, %3$@ Unit, %4$@ Link"
           }
         }
       }
@@ -10319,6 +11957,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eficiencia en combate"
+          }
+        }
+      }
+    },
+    "Unit Ready": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unit lista"
           }
         }
       }
@@ -10534,11 +12182,28 @@
       }
     },
     "Using your global style until this deck has at least %lld Keeps and %lld Mulligans (currently %lld Keep, %lld Mulligan).": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "new",
             "value": "Using your global style until this deck has at least %1$lld Keeps and %2$lld Mulligans (currently %3$lld Keep, %4$lld Mulligan)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usando tu estilo global hasta que este mazo tenga al menos %1$lld Keeps y %2$lld Mulligans (llevas %3$lld Keeps y %4$lld Mulligans)."
+          }
+        }
+      }
+    },
+    "Using your global style until this deck has at least %lld Keeps and %lld Mulligans (currently %lld Keeps, %lld Mulligans).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Using your global style until this deck has at least %1$lld Keeps and %2$lld Mulligans (currently %3$lld Keeps, %4$lld Mulligans)."
           }
         },
         "es": {
@@ -10795,6 +12460,16 @@
         }
       }
     },
+    "Win Rate Trend · Log 1 more match to plot your trend": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tendencia de victorias · Registra 1 partida más para ver tu gráfica"
+          }
+        }
+      }
+    },
     "Win Rate · Going 1st: %@ vs 2nd: %@": {
       "localizations": {
         "en": {
@@ -10886,6 +12561,7 @@
       }
     },
     "With Mulligan: %@": {
+      "extractionState": "stale",
       "localizations": {
         "es": {
           "stringUnit": {
@@ -11195,6 +12871,9 @@
     "·": {
       "shouldTranslate": false
     },
+    "· %@": {
+      "shouldTranslate": false
+    },
     "· %lld Main": {
       "localizations": {
         "es": {
@@ -11235,7 +12914,11 @@
         }
       }
     },
+    "· L10 %@": {
+      "shouldTranslate": false
+    },
     "· TB %lld–%lld": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11250,6 +12933,9 @@
           }
         }
       }
+    },
+    "· Tiebreak %lld–%lld": {
+      "shouldTranslate": false
     },
     "Δ": {
       "shouldTranslate": false

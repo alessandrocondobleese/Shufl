@@ -40,6 +40,7 @@ struct DeckVersionsSheet: View {
                         targetVersionNumber = saved.versionNumber
                         newLabel = ""
                         newNote = ""
+                        try? modelContext.save()
                     } label: {
                         Label("Save Snapshot v\((snapshots.last?.versionNumber ?? 0) + 1)", systemImage: "camera.aperture")
                             .fontWeight(.semibold)
@@ -173,6 +174,7 @@ struct DeckVersionsSheet: View {
                 Button("Restore Build to Draft", role: .destructive) {
                     if let snap = snapshotToRestore {
                         deck.restoreSnapshot(snap, in: modelContext)
+                        try? modelContext.save()
                     }
                     snapshotToRestore = nil
                 }

@@ -2,7 +2,9 @@ import SwiftData
 import SwiftUI
 
 struct RootTabView: View {
+    @Environment(CardCatalog.self) private var catalog
     @Environment(LiveMatchEngine.self) private var liveMatch
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
 
     enum AppTab: Hashable {
@@ -13,6 +15,11 @@ struct RootTabView: View {
     }
 
     @State private var selectedTab: AppTab = .decks
+    @State private var didAttemptLiveRestore = false
+
+    private var shouldRunTimerLoop: Bool {
+        liveMatch.isMatchActive && liveMatch.isTimerRunning && scenePhase == .active
+    }
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -48,20 +55,36 @@ struct RootTabView: View {
                 liveMatch.shouldSwitchToPlayTab = false
             }
         }
-        // Keep wall-clock round timer ticking accurately across ALL tabs and after backgrounding
-        .task(id: liveMatch.isMatchActive) {
-            guard liveMatch.isMatchActive else { return }
+        // Keep wall-clock round timer ticking ONLY when active, running, and foregrounded
+        .task(id: shouldRunTimerLoop) {
+            guard shouldRunTimerLoop else { return }
             liveMatch.reconcileTimer()
-            while !Task.isCancelled && liveMatch.isMatchActive {
+            while !Task.isCancelled && liveMatch.isMatchActive && liveMatch.isTimerRunning {
                 try? await Task.sleep(for: .seconds(1))
-                if !Task.isCancelled && liveMatch.isMatchActive {
+                if !Task.isCancelled && liveMatch.isMatchActive && liveMatch.isTimerRunning {
                     liveMatch.reconcileTimer()
                 }
             }
         }
+        .task(id: catalog.isLoaded) {
+            guard catalog.isLoaded, !didAttemptLiveRestore else { return }
+            didAttemptLiveRestore = true
+            if liveMatch.restorePersistedMatchIfNeeded(using: catalog) {
+                selectedTab = .play
+            }
+        }
         .onChange(of: scenePhase) {
-            if scenePhase == .active && liveMatch.isMatchActive {
-                liveMatch.reconcileTimer()
+            if scenePhase == .active {
+                if liveMatch.isMatchActive {
+                    liveMatch.reconcileTimer()
+                }
+            } else if scenePhase == .inactive || scenePhase == .background {
+                if liveMatch.isMatchActive {
+                    liveMatch.persistState()
+                }
+                if modelContext.hasChanges {
+                    try? modelContext.save()
+                }
             }
         }
     }

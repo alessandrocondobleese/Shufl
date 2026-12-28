@@ -44,9 +44,23 @@ nonisolated struct DeckValidationReport: Hashable, Sendable {
                 ? String(localized: "Legal")
                 : String(localized: "Legal (\(warningCount) notes)")
         }
-        return errorCount == 1
-            ? String(localized: "1 issue")
-            : String(localized: "\(errorCount) issues")
+        if errorCount == 1, let single = issues.first(where: { $0.severity == .error }) {
+            if single.id == "main-under" {
+                let needed = DeckValidationReport.officialMainDeckSize - mainDeckCount
+                return String(localized: "Need \(needed) more")
+            } else if single.id == "main-over" {
+                let extra = mainDeckCount - DeckValidationReport.officialMainDeckSize
+                return String(localized: "Remove \(extra)")
+            } else if single.id == "color-limit" {
+                return String(localized: "\(distinctColors.count)/\(DeckValidationReport.maxColors) colors")
+            } else if single.id.hasPrefix("copies-") {
+                return String(localized: "Over 4 copies")
+            } else if single.id == "resource-count" {
+                return String(localized: "Res \(resourceDeckCount)/10")
+            }
+            return String(localized: "1 issue")
+        }
+        return String(localized: "\(errorCount) issues")
     }
 }
 

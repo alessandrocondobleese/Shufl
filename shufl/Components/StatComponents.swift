@@ -154,6 +154,7 @@ struct StatMetricTile: View {
     var subtitle: String? = nil
     var tint: Color = .primary
     var surface: SurfaceStyle = .card
+    var subtitleLineLimit: Int? = 3
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -171,7 +172,7 @@ struct StatMetricTile: View {
                 Text(subtitle)
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .lineLimit(subtitleLineLimit)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -400,6 +401,115 @@ struct WrappingChipLayout: Layout {
                 at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
                 proposal: ProposedViewSize(frame.size)
             )
+        }
+    }
+}
+
+/// Runs `body` with animation only when iOS Reduce Motion is off.
+func withReducedMotionAwareAnimation(
+    _ reduceMotion: Bool,
+    _ animation: Animation? = .snappy(duration: 0.2),
+    _ body: () -> Void
+) {
+    if reduceMotion {
+        body()
+    } else {
+        withAnimation(animation, body)
+    }
+}
+
+private struct AccessibleNumericTransitionModifier: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.contentTransition(reduceMotion ? .identity : .numericText())
+    }
+}
+
+extension View {
+    func accessibleNumericTransition() -> some View {
+        modifier(AccessibleNumericTransitionModifier())
+    }
+}
+
+/// Shared tappable keyword pill with official Gundam TCG glossary popover (used in CardDetail & Synergies).
+struct KeywordGlossaryPill: View {
+    let keywordName: CardKeywordName
+    var value: Int? = nil
+    var labelOverride: String? = nil
+
+    @State private var isPresented = false
+
+    init(keyword: CardKeyword) {
+        self.keywordName = keyword.name
+        self.value = keyword.value
+        self.labelOverride = keyword.displayLabel
+    }
+
+    init(keywordName: CardKeywordName, value: Int? = nil, labelOverride: String? = nil) {
+        self.keywordName = keywordName
+        self.value = value
+        self.labelOverride = labelOverride
+    }
+
+    private var displayTitle: String {
+        if let labelOverride { return labelOverride }
+        if let value { return "\(keywordName.rawValue) \(value)" }
+        return keywordName.rawValue
+    }
+
+    private var explanation: String {
+        switch keywordName {
+        case .blocker:
+            return String(localized: "You may rest this Unit during your opponent's attack to redirect the attack to this Unit.")
+        case .highManeuver:
+            return String(localized: "Cannot be blocked by opponent's Units with <Blocker>.")
+        case .breach:
+            let dmg = value ?? 1
+            return String(localized: "When this Unit destroys an enemy Unit in battle, deal \(dmg) damage to the top card of the opponent's Shield area.")
+        case .firstStrike:
+            return String(localized: "Deals battle damage first when attacking; if the defending Unit is destroyed, this Unit takes no battle damage.")
+        case .repair:
+            let heal = value ?? 1
+            return String(localized: "At the end of your turn, this Unit recovers \(heal) HP.")
+        case .suppression:
+            return String(localized: "Damages 2 Shields simultaneously when attacking the opponent directly.")
+        case .support:
+            let bonus = value ?? 1
+            return String(localized: "Rest this Unit during your Main Phase to give another friendly Unit +\(bonus) AP this turn.")
+        }
+    }
+
+    var body: some View {
+        Button {
+            isPresented.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Text(displayTitle)
+                Image(systemName: "info.circle")
+                    .font(.caption2)
+            }
+            .font(.caption2.weight(.semibold).monospacedDigit())
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .foregroundStyle(.indigo)
+            .background(Color.indigo.opacity(0.14), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Explain \(displayTitle)")
+        .popover(isPresented: $isPresented) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(displayTitle)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.indigo)
+                Text(explanation)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .frame(maxWidth: 260)
+            .presentationCompactAdaptation(.popover)
         }
     }
 }

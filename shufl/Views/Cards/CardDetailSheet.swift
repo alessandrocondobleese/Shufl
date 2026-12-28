@@ -89,12 +89,43 @@ struct CardDetailSheet: View {
                         } else {
                             Menu {
                                 ForEach(decks) { deck in
-                                    Button {
-                                        deck.addCard(card, variant: activeVariant, quantity: 1, in: modelContext)
-                                        addedToast = String(localized: "Added \(card.name) to \(deck.name)")
+                                    let qty = deck.totalQuantity(for: card.code)
+                                    let targetSection = card.section
+                                    Menu {
+                                        Button {
+                                            deck.addCard(card, variant: activeVariant, quantity: 1, section: targetSection, in: modelContext)
+                                            copyHapticCount += 1
+                                            addedToast = String(localized: "Added 1× \(card.name) to \(deck.name)")
+                                        } label: {
+                                            Label("Add 1 Copy", systemImage: "plus.circle")
+                                        }
+                                        .disabled(targetSection == .main && qty >= DeckValidationReport.maxCopiesPerCardCode)
+
+                                        if targetSection == .main && qty < DeckValidationReport.maxCopiesPerCardCode {
+                                            let delta = DeckValidationReport.maxCopiesPerCardCode - qty
+                                            Button {
+                                                deck.addCard(card, variant: activeVariant, quantity: delta, section: targetSection, in: modelContext)
+                                                copyHapticCount += 1
+                                                addedToast = String(localized: "Filled \(card.name) to 4× in \(deck.name)")
+                                            } label: {
+                                                Label(
+                                                    qty == 0 ? String(localized: "Add Playset (4×)") : String(localized: "Fill to 4× (+\(delta))"),
+                                                    systemImage: "4.circle"
+                                                )
+                                            }
+                                        }
+
+                                        if qty > 0 {
+                                            Button(role: .destructive) {
+                                                deck.addCard(card, variant: activeVariant, quantity: -1, section: targetSection, in: modelContext)
+                                                copyHapticCount += 1
+                                                addedToast = String(localized: "Removed 1× \(card.name) from \(deck.name)")
+                                            } label: {
+                                                Label("Remove 1 Copy", systemImage: "minus.circle")
+                                            }
+                                        }
                                     } label: {
-                                        let qty = deck.totalQuantity(for: card.code)
-                                        Label(qty > 0 ? "\(deck.name) (\(qty))" : deck.name, systemImage: "plus.circle")
+                                        Label(qty > 0 ? "\(deck.name) (\(qty))" : deck.name, systemImage: qty > 0 ? "checkmark.circle.fill" : "plus.circle")
                                     }
                                 }
                             } label: {
@@ -124,7 +155,10 @@ struct CardDetailSheet: View {
                 }
             }
             .sheet(item: $inspectedRelatedCard) { related in
-                CardDetailSheet(card: related)
+                CardDetailSheet(
+                    card: related,
+                    deckContext: deckContext.map { ($0.deck, related.section) }
+                )
             }
             .onAppear {
                 if selectedVariantID.isEmpty {
@@ -285,6 +319,7 @@ struct CardDetailSheet: View {
                 HStack(spacing: 4) {
                     Button {
                         deck.addCard(card, variant: activeVariant, quantity: -1, section: section, in: modelContext)
+                        copyHapticCount += 1
                     } label: {
                         Image(systemName: "minus.circle.fill")
                             .font(.title2)
@@ -298,10 +333,13 @@ struct CardDetailSheet: View {
 
                     Text("\(currentVariantQty)")
                         .font(.headline.monospacedDigit())
+                        .accessibleNumericTransition()
                         .frame(minWidth: 22)
 
+                    let atMainCap = (section == .main && totalInSection >= DeckValidationReport.maxCopiesPerCardCode)
                     Button {
                         deck.addCard(card, variant: activeVariant, quantity: 1, section: section, in: modelContext)
+                        copyHapticCount += 1
                     } label: {
                         Image(systemName: "plus.circle.fill")
                             .font(.title2)
@@ -309,9 +347,28 @@ struct CardDetailSheet: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(atMainCap ? Color.secondary.opacity(0.3) : Color.accentColor)
+                    .disabled(atMainCap)
                     .accessibilityLabel("Add 1 copy")
                 }
+            }
+
+            if section == .main && totalInSection < DeckValidationReport.maxCopiesPerCardCode {
+                let delta = DeckValidationReport.maxCopiesPerCardCode - totalInSection
+                Button {
+                    deck.addCard(card, variant: activeVariant, quantity: delta, section: section, in: modelContext)
+                    copyHapticCount += 1
+                    addedToast = String(localized: "Filled \(card.name) to 4×")
+                } label: {
+                    Label(
+                        totalInSection == 0 ? String(localized: "Add Playset (4×)") : String(localized: "Fill to 4× (+\(delta))"),
+                        systemImage: "4.circle.fill"
+                    )
+                    .font(.caption.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
 
             if hasOtherVariantCopies {
@@ -505,16 +562,27 @@ struct CardDetailSheet: View {
                 }
                 WrappingChipLayout(spacing: 6, lineSpacing: 6) {
                     ForEach(displayedPilots) { pilot in
+                        let inDeckQty = deckContext.map { $0.deck.totalQuantity(for: pilot.code, in: .main) } ?? 0
                         Button {
                             inspectedRelatedCard = pilot
                         } label: {
-                            Text("\(pilot.code) \(pilot.name)")
-                                .font(.caption2.weight(.medium))
-                                .lineLimit(1)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .foregroundStyle(.primary)
-                                .background(Color.orange.opacity(0.14), in: Capsule())
+                            HStack(spacing: 4) {
+                                Text("\(pilot.code) \(pilot.name)")
+                                    .font(.caption2.weight(.medium))
+                                    .lineLimit(1)
+                                if inDeckQty > 0 {
+                                    Text("\(inDeckQty)×")
+                                        .font(.caption2.weight(.bold).monospacedDigit())
+                                        .padding(.horizontal, 4)
+                                        .padding(.vertical, 1)
+                                        .foregroundStyle(.white)
+                                        .background(Color.green, in: Capsule())
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .foregroundStyle(.primary)
+                            .background(inDeckQty > 0 ? Color.green.opacity(0.14) : Color.orange.opacity(0.14), in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
@@ -544,6 +612,7 @@ struct CardDetailSheet: View {
 
             WrappingChipLayout(spacing: 6, lineSpacing: 6) {
                 ForEach(displayedUnits) { unit in
+                    let inDeckQty = deckContext.map { $0.deck.totalQuantity(for: unit.code, in: .main) } ?? 0
                     Button {
                         inspectedRelatedCard = unit
                     } label: {
@@ -554,11 +623,19 @@ struct CardDetailSheet: View {
                             Text("\(unit.code) \(unit.name) (Lv.\(unit.level))")
                                 .font(.caption2.weight(.medium))
                                 .lineLimit(1)
+                            if inDeckQty > 0 {
+                                Text("\(inDeckQty)×")
+                                    .font(.caption2.weight(.bold).monospacedDigit())
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .foregroundStyle(.white)
+                                    .background(Color.green, in: Capsule())
+                            }
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
                         .foregroundStyle(.primary)
-                        .background(Color.blue.opacity(0.13), in: Capsule())
+                        .background(inDeckQty > 0 ? Color.green.opacity(0.14) : Color.blue.opacity(0.13), in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -656,78 +733,51 @@ struct CardDetailSheet: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(decksContainingCard, id: \.deck.id) { item in
-                    HStack {
+                    let targetSection = card.section
+                    let atCap = targetSection == .main && item.count >= DeckValidationReport.maxCopiesPerCardCode
+                    HStack(spacing: 8) {
                         ColorPipStack(colors: item.deck.activeColors(using: catalog), pipSize: 10)
                         Text(item.deck.name)
                             .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
                         Spacer()
-                        Text("\(item.count)×")
-                            .font(.subheadline.weight(.bold).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                        HStack(spacing: 2) {
+                            Button {
+                                item.deck.addCard(card, variant: activeVariant, quantity: -1, section: targetSection, in: modelContext)
+                                copyHapticCount += 1
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .font(.title3)
+                                    .frame(width: 36, height: 36)
+                                    .contentShape(Rectangle())
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Remove 1 copy from \(item.deck.name)")
+
+                            Text("\(item.count)×")
+                                .font(.subheadline.weight(.bold).monospacedDigit())
+                                .frame(minWidth: 26)
+                                .foregroundStyle(.primary)
+
+                            Button {
+                                item.deck.addCard(card, variant: activeVariant, quantity: 1, section: targetSection, in: modelContext)
+                                copyHapticCount += 1
+                            } label: {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.title3)
+                                    .frame(width: 36, height: 36)
+                                    .contentShape(Rectangle())
+                                    .foregroundStyle(atCap ? Color.secondary.opacity(0.3) : Color.accentColor)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(atCap)
+                            .accessibilityLabel("Add 1 copy to \(item.deck.name)")
+                        }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 2)
                 }
             }
-        }
-    }
-}
-
-private struct KeywordGlossaryPill: View {
-    let keyword: CardKeyword
-    @State private var isPresented = false
-
-    private var explanation: String {
-        switch keyword.name {
-        case .blocker:
-            return String(localized: "You may rest this Unit during your opponent's attack to redirect the attack to this Unit.")
-        case .highManeuver:
-            return String(localized: "Cannot be blocked by opponent's Units with <Blocker>.")
-        case .breach:
-            let dmg = keyword.value ?? 1
-            return String(localized: "When this Unit destroys an enemy Unit in battle, deal \(dmg) damage to the top card of the opponent's Shield area.")
-        case .firstStrike:
-            return String(localized: "Deals battle damage first when attacking; if the defending Unit is destroyed, this Unit takes no battle damage.")
-        case .repair:
-            let heal = keyword.value ?? 1
-            return String(localized: "At the end of your turn, this Unit recovers \(heal) HP.")
-        case .suppression:
-            return String(localized: "Damages 2 Shields simultaneously when attacking the opponent directly.")
-        case .support:
-            let bonus = keyword.value ?? 1
-            return String(localized: "Rest this Unit during your Main Phase to give another friendly Unit +\(bonus) AP this turn.")
-        }
-    }
-
-    var body: some View {
-        Button {
-            isPresented.toggle()
-        } label: {
-            HStack(spacing: 4) {
-                Text(keyword.displayLabel)
-                Image(systemName: "info.circle")
-                    .font(.caption2)
-            }
-            .font(.caption2.weight(.semibold).monospacedDigit())
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .foregroundStyle(.indigo)
-            .background(Color.indigo.opacity(0.14), in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Explain \(keyword.displayLabel)")
-        .popover(isPresented: $isPresented) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(keyword.displayLabel)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.indigo)
-                Text(explanation)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(14)
-            .frame(maxWidth: 260)
-            .presentationCompactAdaptation(.popover)
         }
     }
 }

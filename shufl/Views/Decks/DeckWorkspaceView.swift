@@ -28,19 +28,22 @@ struct DeckWorkspaceView: View {
     }
 
     @State private var selectedTab: WorkspaceTab = .builder
+    @State private var visitedTabs: Set<WorkspaceTab> = [.builder]
     @State private var showingVersionsSheet = false
     @State private var showingCoverPicker = false
     @State private var showingNotesSheet = false
+    @State private var showingReplaceImportSheet = false
     @State private var showingRenameAlert = false
     @State private var showingDeleteConfirm = false
     @State private var pendingDeletionOnDismiss = false
     @State private var showingLogMatchSheet = false
     @State private var renameText = ""
     @State private var toastMessage: String?
+    @State private var cachedExportedDeckText: String = ""
+    @State private var copyHapticCount = 0
 
-    private var exportedDeckText: String {
-        let resolved = deck.resolvedEntries(using: catalog)
-        return DeckListCodec.exportText(deckName: deck.name, entries: resolved)
+    private var exportCacheKey: String {
+        "\(deck.name)|\(deck.updatedAt.timeIntervalSince1970)|\(catalog.isLoaded)"
     }
 
     var body: some View {
@@ -57,20 +60,42 @@ struct DeckWorkspaceView: View {
 
             Divider()
 
-            Group {
-                switch selectedTab {
-                case .builder:
-                    DeckBuilderView(deck: deck)
-                case .analytics:
-                    DeckAnalyticsView(deck: deck)
-                case .simulator:
-                    HandSimulatorView(deck: deck)
-                case .matches:
+            ZStack {
+                if visitedTabs.contains(.builder) {
+                    DeckBuilderView(deck: deck, onOpenVersions: { showingVersionsSheet = true })
+                        .opacity(selectedTab == .builder ? 1 : 0)
+                        .allowsHitTesting(selectedTab == .builder)
+                        .accessibilityHidden(selectedTab != .builder)
+                }
+                if visitedTabs.contains(.analytics) {
+                    DeckAnalyticsView(deck: deck, onOpenBuilder: { selectedTab = .builder })
+                        .opacity(selectedTab == .analytics ? 1 : 0)
+                        .allowsHitTesting(selectedTab == .analytics)
+                        .accessibilityHidden(selectedTab != .analytics)
+                }
+                if visitedTabs.contains(.simulator) {
+                    HandSimulatorView(deck: deck, onOpenBuilder: { selectedTab = .builder })
+                        .opacity(selectedTab == .simulator ? 1 : 0)
+                        .allowsHitTesting(selectedTab == .simulator)
+                        .accessibilityHidden(selectedTab != .simulator)
+                }
+                if visitedTabs.contains(.matches) {
                     DeckMatchesTabView(deck: deck, onLogMatch: { showingLogMatchSheet = true })
+                        .opacity(selectedTab == .matches ? 1 : 0)
+                        .allowsHitTesting(selectedTab == .matches)
+                        .accessibilityHidden(selectedTab != .matches)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .onChange(of: selectedTab) {
+            visitedTabs.insert(selectedTab)
+        }
+        .task(id: exportCacheKey) {
+            let resolved = deck.resolvedEntries(using: catalog)
+            cachedExportedDeckText = DeckListCodec.exportText(deckName: deck.name, entries: resolved)
+        }
+        .sensoryFeedback(.success, trigger: copyHapticCount)
         .navigationTitle(deck.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -103,14 +128,21 @@ struct DeckWorkspaceView: View {
                     }
 
                     Button {
-                        UIPasteboard.general.string = exportedDeckText
+                        UIPasteboard.general.string = cachedExportedDeckText
+                        copyHapticCount += 1
                         toastMessage = String(localized: "Deck list copied to clipboard")
                     } label: {
                         Label("Copy Deck List", systemImage: "doc.on.clipboard")
                     }
 
-                    ShareLink(item: exportedDeckText) {
+                    ShareLink(item: cachedExportedDeckText) {
                         Label("Share Deck List", systemImage: "square.and.arrow.up")
+                    }
+
+                    Button {
+                        showingReplaceImportSheet = true
+                    } label: {
+                        Label("Import / Replace List...", systemImage: "square.and.arrow.down")
                     }
 
                     Button {
@@ -156,6 +188,11 @@ struct DeckWorkspaceView: View {
         .sheet(isPresented: $showingNotesSheet) {
             DeckNotesSheet(deck: deck)
         }
+        .sheet(isPresented: $showingReplaceImportSheet) {
+            ImportDeckSheet(targetDeck: deck) { _ in
+                toastMessage = String(localized: "Deck list updated")
+            }
+        }
         .confirmationDialog(
             "Delete \"\(deck.name)\"?",
             isPresented: $showingDeleteConfirm,
@@ -173,6 +210,7 @@ struct DeckWorkspaceView: View {
             if pendingDeletionOnDismiss {
                 pendingDeletionOnDismiss = false
                 modelContext.delete(deck)
+                try? modelContext.save()
             }
         }
         .alert("Rename Deck", isPresented: $showingRenameAlert) {
@@ -183,6 +221,7 @@ struct DeckWorkspaceView: View {
                 if !trimmed.isEmpty {
                     deck.name = trimmed
                     deck.updatedAt = Date()
+                    try? modelContext.save()
                 }
             }
         }
@@ -204,6 +243,7 @@ struct DeckWorkspaceView: View {
 }
 
 private struct DeckNotesSheet: View {
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     let deck: Deck
     @State private var notesText: String = ""
@@ -233,6 +273,7 @@ private struct DeckNotesSheet: View {
                     Button("Save") {
                         deck.notes = notesText.trimmingCharacters(in: .whitespacesAndNewlines)
                         deck.updatedAt = Date()
+                        try? modelContext.save()
                         dismiss()
                     }
                     .fontWeight(.semibold)

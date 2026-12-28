@@ -92,7 +92,7 @@ struct MatchesHubView: View {
                             ContentUnavailableView(
                                 "No Matches For Filter",
                                 systemImage: "line.3.horizontal.decrease.circle",
-                                description: Text("Try selecting All Decks or All Settings.")
+                                description: Text("Try selecting All Decks or All Play Modes.")
                             )
                             .padding(.top, 24)
                         } else if report.overall.total == 0 {
@@ -177,6 +177,7 @@ struct MatchesHubView: View {
             Button("Delete Match", role: .destructive) {
                 if let target = matchPendingDelete {
                     modelContext.delete(target)
+                    try? modelContext.save()
                 }
                 matchPendingDelete = nil
             }
@@ -203,7 +204,7 @@ struct MatchesHubView: View {
                 }
 
                 Menu {
-                    Button("All Settings") { selectedContext = nil }
+                    Button("All Play Modes") { selectedContext = nil }
                     Divider()
                     ForEach(MatchContext.allCases) { ctx in
                         Button {
@@ -213,7 +214,7 @@ struct MatchesHubView: View {
                         }
                     }
                 } label: {
-                    let label = selectedContext?.displayName ?? String(localized: "All Settings")
+                    let label = selectedContext?.displayName ?? String(localized: "All Play Modes")
                     Label(label, systemImage: "trophy")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
@@ -233,7 +234,7 @@ struct MatchesHubView: View {
                         .background(.regularMaterial, in: Capsule())
                 }
 
-                if selectedDeckID != nil || selectedContext != nil || timeWindow != .all {
+                if activeSelectedDeckID != nil || selectedContext != nil || timeWindow != .all {
                     Button("Reset") {
                         selectedDeckID = nil
                         selectedContext = nil
@@ -281,9 +282,11 @@ struct MatchesHubView: View {
                                     ForEach(session.safeMatches.prefix(5)) { round in
                                         Text(round.outcome.shortLabel)
                                             .font(.caption2.weight(.black))
-                                            .frame(width: 15, height: 15)
+                                            .frame(minWidth: 16, minHeight: 16)
+                                            .padding(.horizontal, 2)
                                             .foregroundStyle(.white)
                                             .background(round.outcome.accentColor, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                            .accessibilityLabel(round.outcome.displayName)
                                     }
                                 }
                             }
@@ -306,7 +309,7 @@ struct MatchesHubView: View {
             ForEach(filteredMatches) { match in
                 MatchRowCard(
                     match: match,
-                    showDeckName: selectedDeckID == nil,
+                    showDeckName: activeSelectedDeckID == nil,
                     onEdit: { editingMatch = match },
                     onDelete: { matchPendingDelete = match }
                 )
@@ -456,6 +459,7 @@ struct DeckMatchesTabView: View {
             Button("Delete Match", role: .destructive) {
                 if let target = matchPendingDelete {
                     modelContext.delete(target)
+                    try? modelContext.save()
                 }
                 matchPendingDelete = nil
             }
@@ -481,6 +485,7 @@ struct DeckMatchesTabView: View {
 
 struct MatchRowCard: View {
     @Environment(CardCatalog.self) private var catalog
+    @ScaledMetric(relativeTo: .subheadline) private var badgeSize: CGFloat = 34
 
     let match: MatchRecord
     var showDeckName: Bool = true
@@ -494,9 +499,11 @@ struct MatchRowCard: View {
         HStack(spacing: 12) {
             Text(match.outcome.shortLabel)
                 .font(.subheadline.weight(.black))
-                .frame(width: 34, height: 34)
+                .frame(minWidth: badgeSize, minHeight: badgeSize)
+                .padding(.horizontal, 2)
                 .foregroundStyle(.white)
                 .background(match.outcome.accentColor, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityLabel(match.outcome.displayName)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {

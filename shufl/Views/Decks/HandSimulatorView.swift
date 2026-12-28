@@ -6,22 +6,26 @@ struct HandSimulatorView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Query(sort: \MulliganTrainingSample.createdAt, order: .reverse)
     private var allTrainingSamples: [MulliganTrainingSample]
 
     let deck: Deck
+    var onOpenBuilder: (() -> Void)? = nil
 
     @State private var simulator = HandSimulator()
     @State private var detailCard: Card?
     @State private var hapticCount = 0
+    @State private var quizSuccessHaptic = 0
+    @State private var quizMismatchHaptic = 0
 
     // Keep / Mulligan Advisor & Quiz Mode state
     @State private var advisorContext: HandAdvisorContext?
     @State private var currentEvaluation: HandEvaluation?
     @State private var showScoreBreakdown = false
 
-    // Personal On-Device Advisor state (IRLS + LOO-CV + Linear SHAP)
+    // Personal On-Device Advisor state
     @State private var personalModelStatus: PersonalModelStatus = .warmingUp(
         deckCount: 0,
         globalCount: 0,
@@ -32,8 +36,11 @@ struct HandSimulatorView: View {
     )
     @State private var currentHandFeatures: [Double] = []
     @State private var recordedSampleForCurrentHand = false
+    @State private var lastRecordedSampleID: UUID? = nil
     @State private var trainingFeedbackNote: String? = nil
+    @State private var smartPickTag: String? = nil
     @State private var showPersonalInsights = false
+    @State private var showingSavedHandsSheet = false
     @State private var showingResetDeckConfirm = false
     @State private var showingResetAllConfirm = false
 
@@ -70,8 +77,16 @@ struct HandSimulatorView: View {
         return model.predict(features: currentHandFeatures)
     }
 
+    private var deckSignature: String {
+        deck.canonicalMainDeckSignature
+    }
+
     private var contextKey: String {
-        "\(deck.id.uuidString)|\(deck.updatedAt.timeIntervalSince1970)|\(deck.safeMatches.count)|\(catalog.isLoaded)"
+        "\(deck.id.uuidString)|\(deckSignature)|\(deck.safeMatches.count)|\(catalog.isLoaded)"
+    }
+
+    private var retrainKey: String {
+        "\(deck.id.uuidString)|\(validSchemaSamples.count)|\(advisorContext?.speedProfile.rawValue ?? "mid")"
     }
 
     private var handEvalKey: String {
@@ -86,11 +101,16 @@ struct HandSimulatorView: View {
     var body: some View {
         ScrollView {
             if resolvedMain.isEmpty {
-                ContentUnavailableView(
-                    "No Main Deck Cards",
-                    systemImage: "hand.raised.fingers.spread",
-                    description: Text("Add cards to your Main Deck to test opening hands, mulligans, and 6-Shield Burst setups.")
-                )
+                ContentUnavailableView {
+                    Label("No Main Deck Cards", systemImage: "hand.raised.fingers.spread")
+                } description: {
+                    Text("Add cards to your Main Deck to test opening hands, mulligans, and 6-Shield Burst setups.")
+                } actions: {
+                    if let onOpenBuilder {
+                        Button("Go to Builder", action: onOpenBuilder)
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
                 .padding(.top, 48)
             } else if horizontalSizeClass == .regular {
                 // iPad / Expanded 2-Column Layout: Cards + Shields left, Advisors + Draw Odds right
@@ -143,17 +163,20 @@ struct HandSimulatorView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            if horizontalSizeClass != .regular && !resolvedMain.isEmpty {
+                compactBottomActionBar
+            }
+        }
         .sensoryFeedback(.impact(weight: .light), trigger: hapticCount)
+        .sensoryFeedback(.success, trigger: quizSuccessHaptic)
+        .sensoryFeedback(.warning, trigger: quizMismatchHaptic)
         .onAppear {
             if catalog.isLoaded && simulator.totalDeckCount == 0 && !resolvedMain.isEmpty {
                 simulator.load(entries: resolvedMain)
             }
-            retrainPersonalModel()
         }
-        .onChange(of: allTrainingSamples.count) {
-            retrainPersonalModel()
-        }
-        .onChange(of: deck.id) {
+        .onChange(of: retrainKey) {
             retrainPersonalModel()
         }
         .onChange(of: catalog.isLoaded) {
@@ -162,7 +185,7 @@ struct HandSimulatorView: View {
                 resetHandSessionState()
             }
         }
-        .onChange(of: deck.updatedAt) {
+        .onChange(of: deckSignature) {
             if catalog.isLoaded {
                 simulator.load(entries: resolvedMain)
                 resetHandSessionState()
@@ -172,7 +195,6 @@ struct HandSimulatorView: View {
             if !simulator.hasMulliganed {
                 resetHandSessionState()
             }
-            recomputeEvaluation()
         }
         .onChange(of: handEvalKey) {
             recomputeEvaluation()
@@ -182,6 +204,16 @@ struct HandSimulatorView: View {
         }
         .sheet(item: $detailCard) { card in
             CardDetailSheet(card: card)
+        }
+        .sheet(isPresented: $showingSavedHandsSheet) {
+            SavedTrainingSamplesSheet(
+                deckName: deck.name,
+                samples: deckTrainingSamples,
+                onDeleteSample: { sample in
+                    modelContext.delete(sample)
+                    try? modelContext.save()
+                }
+            )
         }
         .confirmationDialog(
             "Reset Your Model for \(deck.name)?",
@@ -236,7 +268,6 @@ struct HandSimulatorView: View {
             tempoSecond: nil,
             matches: matchReport
         )
-        recomputeEvaluation()
         retrainPersonalModel()
 
         async let simFirst = MetalMonteCarloEngine.shared.simulate(
@@ -317,44 +348,42 @@ struct HandSimulatorView: View {
             deckSpeed: advisorContext?.speedProfile ?? .midrange
         )
         modelContext.insert(sample)
+        try? modelContext.save()
+        lastRecordedSampleID = sample.id
         recordedSampleForCurrentHand = true
         trainingFeedbackNote = note
+    }
 
-        var snapshots = validSchemaSamples.map(\.snapshot)
-        snapshots.insert(sample.snapshot, at: 0)
-        personalModelStatus = PersonalMulliganTrainer.resolveAndTrain(
-            deckID: deck.id,
-            deckVersionNumber: deck.currentVersionNumber,
-            deckSpeed: advisorContext?.speedProfile ?? .midrange,
-            allSamples: snapshots
-        )
+    private func undoLastTrainingSample() {
+        guard let targetID = lastRecordedSampleID,
+              let sample = allTrainingSamples.first(where: { $0.id == targetID })
+        else { return }
+        modelContext.delete(sample)
+        try? modelContext.save()
+        lastRecordedSampleID = nil
+        recordedSampleForCurrentHand = false
+        trainingFeedbackNote = nil
+        hapticCount += 1
     }
 
     private func resetDeckTraining() {
         for sample in allTrainingSamples where sample.deck?.id == deck.id {
             modelContext.delete(sample)
         }
+        try? modelContext.save()
+        lastRecordedSampleID = nil
         trainingFeedbackNote = nil
-        let remaining = validSchemaSamples.filter { $0.deck?.id != deck.id }.map(\.snapshot)
-        personalModelStatus = PersonalMulliganTrainer.resolveAndTrain(
-            deckID: deck.id,
-            deckVersionNumber: deck.currentVersionNumber,
-            deckSpeed: advisorContext?.speedProfile ?? .midrange,
-            allSamples: remaining
-        )
+        recordedSampleForCurrentHand = false
     }
 
     private func resetAllTraining() {
         for sample in allTrainingSamples {
             modelContext.delete(sample)
         }
+        try? modelContext.save()
+        lastRecordedSampleID = nil
         trainingFeedbackNote = nil
-        personalModelStatus = PersonalMulliganTrainer.resolveAndTrain(
-            deckID: deck.id,
-            deckVersionNumber: deck.currentVersionNumber,
-            deckSpeed: advisorContext?.speedProfile ?? .midrange,
-            allSamples: []
-        )
+        recordedSampleForCurrentHand = false
     }
 
     private func resetHandSessionState() {
@@ -363,18 +392,18 @@ struct HandSimulatorView: View {
         preMulliganQuizChoice = nil
         preMulliganHand = []
         recordedSampleForCurrentHand = false
+        lastRecordedSampleID = nil
         trainingFeedbackNote = nil
+        smartPickTag = nil
     }
 
     private func dealNewHand() {
-        withAnimation(.snappy(duration: 0.25)) {
+        withReducedMotionAwareAnimation(reduceMotion, .snappy(duration: 0.25)) {
             if isQuizMode && smartPracticeEnabled, let model = personalModelStatus.model, let ctx = advisorContext {
-                // Active Learning Smart Practice: deal up to 12 candidate hands and pick the most informative one
-                // (highest boundary uncertainty or Advisor vs Your Model disagreement)
-                let bestSim = HandSimulator()
-                bestSim.goingFirst = simulator.goingFirst
+                // Fast single-pass Active Learning Smart Practice (zero MainActor redraw stutter)
                 var bestScore = -1.0
                 var chosenSim: HandSimulator? = nil
+                var chosenReason: String? = nil
                 for _ in 0..<12 {
                     let cand = HandSimulator()
                     cand.goingFirst = simulator.goingFirst
@@ -382,28 +411,37 @@ struct HandSimulatorView: View {
                     let handCards = cand.hand.map(\.card)
                     let unseen = (cand.library + cand.shields).map(\.card)
                     let feats = HandFeatureVector.extract(hand: handCards, goingFirst: cand.goingFirst, context: ctx)
-                    let eval = HandMulliganAdvisor.evaluate(
+                    let quickScore = HandMulliganAdvisor.quickScreeningScore(
                         hand: handCards,
                         unseenPool: unseen,
                         goingFirst: cand.goingFirst,
-                        hasMulliganed: false,
                         context: ctx
                     )
-                    let acq = model.activeLearningScore(features: feats, advisorVerdict: eval.verdict)
+                    let quickVerdict: MulliganVerdict = quickScore >= 68 ? .keep : (quickScore <= 46 ? .mulligan : .closeCall)
+                    let pred = model.predict(features: feats)
+                    let acq = model.activeLearningScore(features: feats, advisorVerdict: quickVerdict)
                     if acq > bestScore {
                         bestScore = acq
                         chosenSim = cand
+                        let disagrees = (quickVerdict == .keep && pred.verdict == .mulligan)
+                            || (quickVerdict == .mulligan && (pred.verdict == .keep || pred.verdict == .strongKeep))
+                        chosenReason = disagrees
+                            ? String(localized: "Smart Pick · Advisors Disagree")
+                            : String(localized: "Smart Pick · Borderline")
                     }
                 }
                 if let chosen = chosenSim {
                     simulator = chosen
+                    resetHandSessionState()
+                    smartPickTag = chosenReason
                 } else {
                     simulator.load(entries: resolvedMain)
+                    resetHandSessionState()
                 }
             } else {
                 simulator.load(entries: resolvedMain)
+                resetHandSessionState()
             }
-            resetHandSessionState()
             showScoreBreakdown = false
         }
         hapticCount += 1
@@ -414,20 +452,19 @@ struct HandSimulatorView: View {
         let snapshotEval = currentEvaluation
         let snapshotChoice = quizChoice
         let snapshotHand = simulator.hand
-        withAnimation(.snappy(duration: 0.25)) {
+        withReducedMotionAwareAnimation(reduceMotion, .snappy(duration: 0.25)) {
             preMulliganEvaluation = snapshotEval
             preMulliganQuizChoice = snapshotChoice
             preMulliganHand = snapshotHand
             simulator.performMulligan()
             showScoreBreakdown = false
         }
-        recomputeEvaluation()
         hapticCount += 1
     }
 
     private func submitQuizChoice(_ choice: MulliganQuizChoice, evaluation: HandEvaluation) {
         let outcome = evaluation.evaluateQuizChoice(choice)
-        withAnimation(.snappy(duration: 0.22)) {
+        withReducedMotionAwareAnimation(reduceMotion, .snappy(duration: 0.22)) {
             quizChoice = choice
             quizTotal += 1
             if outcome.isCorrect {
@@ -438,8 +475,6 @@ struct HandSimulatorView: View {
             }
         }
         // Only auto-record when matching Shufl Advisor (or Close Call).
-        // When you differ, you explicitly decide whether to tap "Teach Your Model" so beginners
-        // never accidentally train mistakes and pros can teach their true style cleanly (no hindsight resulting!).
         if outcome.isCorrect {
             recordTrainingSample(
                 keptHand: choice == .keep,
@@ -447,8 +482,10 @@ struct HandSimulatorView: View {
                 features: currentHandFeatures,
                 note: String(localized: "Added to Your Model (\(choice.localizedName))")
             )
+            quizSuccessHaptic += 1
+        } else {
+            quizMismatchHaptic += 1
         }
-        hapticCount += 1
     }
 
     // MARK: - Top Controls
@@ -462,8 +499,13 @@ struct HandSimulatorView: View {
             .pickerStyle(.segmented)
 
             Toggle(isOn: $isQuizMode) {
-                Label("Quiz Mode", systemImage: "brain.head.profile")
-                    .font(.subheadline.weight(.semibold))
+                VStack(alignment: .leading, spacing: 1) {
+                    Label("Quiz Mode", systemImage: "brain.head.profile")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Hide advice first to practice Keep vs. Mulligan")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
             .onChange(of: isQuizMode) {
                 resetHandSessionState()
@@ -500,18 +542,98 @@ struct HandSimulatorView: View {
                     Spacer(minLength: 4)
 
                     if personalModelStatus.isReady {
-                        Toggle(isOn: $smartPracticeEnabled) {
-                            Label("Smart Hands", systemImage: "sparkles")
-                                .font(.caption.weight(.semibold))
+                        HStack(spacing: 4) {
+                            Toggle(isOn: $smartPracticeEnabled) {
+                                Label("Smart Hands", systemImage: "sparkles")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .toggleStyle(.button)
+                            .buttonStyle(.bordered)
+                            .tint(smartPracticeEnabled ? .purple : .secondary)
+                            .controlSize(.small)
+
+                            InfoPopoverButton(
+                                title: "Smart Hands",
+                                message: "Picks borderline hands or hands where Shufl Advisor and Your Model disagree so every practice hand teaches you more."
+                            )
                         }
-                        .toggleStyle(.button)
-                        .buttonStyle(.bordered)
-                        .tint(smartPracticeEnabled ? .purple : .secondary)
-                        .controlSize(.small)
                     }
+                }
+
+                if let tag = smartPickTag {
+                    Label(tag, systemImage: "sparkles")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.purple)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.purple.opacity(0.12), in: Capsule())
                 }
             }
         }
+    }
+
+    private var compactBottomActionBar: some View {
+        HStack(spacing: 8) {
+            if isQuizMode && simulator.turnNumber == 0 && quizChoice == nil, let evaluation = currentEvaluation {
+                Button {
+                    submitQuizChoice(.keep, evaluation: evaluation)
+                } label: {
+                    Label("Keep", systemImage: "checkmark.circle.fill")
+                        .font(.caption.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+
+                Button {
+                    submitQuizChoice(.mulligan, evaluation: evaluation)
+                } label: {
+                    Label("Mulligan", systemImage: "arrow.uturn.backward.circle.fill")
+                        .font(.caption.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.orange)
+            } else {
+                Button {
+                    dealNewHand()
+                } label: {
+                    Label(isQuizMode ? "Next Quiz" : "New Hand", systemImage: isQuizMode ? "forward.fill" : "shuffle")
+                        .font(.caption.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+
+                if simulator.canMulligan && (!isQuizMode || quizChoice != nil) {
+                    Button {
+                        performMulliganAndCompare()
+                    } label: {
+                        Label("Mulligan", systemImage: "arrow.uturn.backward")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
+
+                if !isQuizMode || simulator.turnNumber > 0 || quizChoice != nil {
+                    Button {
+                        withReducedMotionAwareAnimation(reduceMotion, .snappy(duration: 0.25)) {
+                            simulator.drawNextCard()
+                        }
+                        hapticCount += 1
+                    } label: {
+                        Label("Draw (T\(simulator.turnNumber + 1))", systemImage: "plus.rectangle.on.rectangle")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!simulator.canDraw)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.bar)
     }
 
     private var controlsBar: some View {
@@ -548,7 +670,7 @@ struct HandSimulatorView: View {
             .disabled(!simulator.canMulligan)
 
             Button {
-                withAnimation(.snappy(duration: 0.25)) {
+                withReducedMotionAwareAnimation(reduceMotion, .snappy(duration: 0.25)) {
                     simulator.drawNextCard()
                 }
                 hapticCount += 1
@@ -565,6 +687,28 @@ struct HandSimulatorView: View {
             }
             .buttonStyle(.bordered)
             .disabled(!simulator.canDraw)
+
+            if simulator.canReplayOpeningHand {
+                Button {
+                    withReducedMotionAwareAnimation(reduceMotion, .snappy(duration: 0.2)) {
+                        simulator.replayOpeningHand()
+                        resetHandSessionState()
+                    }
+                    hapticCount += 1
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.subheadline.weight(.semibold))
+                        Text("Replay")
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    .frame(minWidth: 58)
+                    .padding(.vertical, 4)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Replay same opening hand")
+            }
         }
     }
 
@@ -626,12 +770,21 @@ struct HandSimulatorView: View {
                 }
 
                 if let note = trainingFeedbackNote {
-                    Label(note, systemImage: "sparkles")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.purple)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.purple.opacity(0.11), in: Capsule())
+                    HStack(spacing: 8) {
+                        Label(note, systemImage: "sparkles")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.purple)
+                        if lastRecordedSampleID != nil {
+                            Button("Undo") {
+                                undoLastTrainingSample()
+                            }
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Color.accentColor)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.purple.opacity(0.11), in: Capsule())
                 }
 
                 // Shared header keeps BOTH Dual Advisor cards perfectly aligned vertically
@@ -642,7 +795,7 @@ struct HandSimulatorView: View {
                     Spacer()
                     InfoPopoverButton(
                         title: "Dual Keep / Mulligan Advisors",
-                        message: "Shufl Advisor scores your opening 5 using your deck's curve, simulated starts, Link/Trait combos, draw odds, and match history — without peeking at Shields.\n\nYour Model trains on-device from your Quiz Mode decisions and style overrides using regularized logistic regression. It unlocks after 10 hands (at least 2 Keeps and 2 Mulligans), using this deck first or your speed-matched style across decks."
+                        message: "Shufl Advisor scores your opening 5 using your deck's curve, simulated starts, Link/Trait combos, draw odds, and match history — without peeking at Shields.\n\nYour Model learns your Keep vs. Mulligan preferences on-device from your Quiz Mode decisions and style overrides. It unlocks after 10 hands (at least 2 Keeps and 2 Mulligans), using this deck first or your speed-matched style across decks."
                     )
                 }
 
@@ -775,6 +928,21 @@ struct HandSimulatorView: View {
                                 .controlSize(.regular)
                             }
 
+                            if simulator.canDraw {
+                                Button {
+                                    withReducedMotionAwareAnimation(reduceMotion, .snappy(duration: 0.25)) {
+                                        simulator.drawNextCard()
+                                    }
+                                    hapticCount += 1
+                                } label: {
+                                    Label("Play Out (T1)", systemImage: "play.fill")
+                                        .font(.caption.weight(.bold))
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.regular)
+                            }
+
                             Button {
                                 dealNewHand()
                             } label: {
@@ -787,15 +955,31 @@ struct HandSimulatorView: View {
                         }
                     }
                 } else if isQuizMode && evaluation.isPostMulligan {
-                    Button {
-                        dealNewHand()
-                    } label: {
-                        Label("Next Quiz Hand", systemImage: "forward.fill")
-                            .font(.caption.weight(.bold))
-                            .frame(maxWidth: .infinity)
+                    HStack(spacing: 8) {
+                        if simulator.canDraw {
+                            Button {
+                                withReducedMotionAwareAnimation(reduceMotion, .snappy(duration: 0.25)) {
+                                    simulator.drawNextCard()
+                                }
+                                hapticCount += 1
+                            } label: {
+                                Label("Play Out (T1)", systemImage: "play.fill")
+                                    .font(.caption.weight(.bold))
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.regular)
+                        }
+                        Button {
+                            dealNewHand()
+                        } label: {
+                            Label("Next Quiz Hand", systemImage: "forward.fill")
+                                .font(.caption.weight(.bold))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.regular)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.regular)
                 }
             }
         }
@@ -920,7 +1104,7 @@ struct HandSimulatorView: View {
                         if !evaluation.isPostMulligan {
                             Image(systemName: agrees ? "checkmark.circle.fill" : "sparkles")
                                 .font(.caption2)
-                            Text(agrees ? "Matches · \(model.sampleCount) hands" : "Differs · \(model.sampleCount) hands")
+                            Text(agrees ? "Matches · \(model.scope.localizedLabel)" : "Differs · \(model.scope.localizedLabel)")
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.85)
                         } else {
@@ -959,7 +1143,7 @@ struct HandSimulatorView: View {
 
             Button {
                 if !isQuizMode {
-                    withAnimation(.snappy(duration: 0.2)) {
+                    withReducedMotionAwareAnimation(reduceMotion, .snappy(duration: 0.2)) {
                         isQuizMode = true
                         resetHandSessionState()
                     }
@@ -993,10 +1177,25 @@ struct HandSimulatorView: View {
                             .tint(.purple)
                     }
 
+                    let balancePrompt: String = {
+                        let missingK = max(0, minimumPerClass - keepCount)
+                        let missingM = max(0, minimumPerClass - mulliganCount)
+                        if missingM > 0 && missingK == 0 {
+                            return missingM == 1
+                                ? String(localized: "Log 1 Mulligan to unlock")
+                                : String(localized: "Log \(missingM) Mulligans to unlock")
+                        } else if missingK > 0 && missingM == 0 {
+                            return missingK == 1
+                                ? String(localized: "Log 1 Keep to unlock")
+                                : String(localized: "Log \(missingK) Keeps to unlock")
+                        }
+                        return String(localized: "Need \(minimumPerClass)+ Keeps & Mulligans")
+                    }()
+
                     Text(
                         needsClassBalance
-                            ? "Need \(minimumPerClass)+ Keeps & Mulligans"
-                            : (isQuizMode ? "Keep answering Quiz hands" : "Tap to train in Quiz Mode")
+                            ? balancePrompt
+                            : (isQuizMode ? String(localized: "Keep answering Quiz hands") : String(localized: "Tap to train in Quiz Mode"))
                     )
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(.secondary)
@@ -1032,7 +1231,7 @@ struct HandSimulatorView: View {
                             label: model.scope == .thisDeck ? String(localized: "This Deck Model") : String(localized: "Global Style Fallback"),
                             tint: model.scope == .thisDeck ? .purple : .indigo
                         )
-                        Text("\(model.keepCount) Keeps · \(model.mulliganCount) Mulligans · \(model.looAccuracy.percentFormatted) LOO match")
+                        Text("\(model.keepCount) Keeps · \(model.mulliganCount) Mulligans · \(model.looAccuracy.percentFormatted) accuracy")
                             .font(.caption2.weight(.semibold).monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -1042,12 +1241,16 @@ struct HandSimulatorView: View {
                         let deckNeedsBalance = model.deckSampleCount >= PersonalMulliganTrainer.minimumSamples
                             && (model.deckKeepCount < PersonalMulliganTrainer.minimumPerClass || model.deckMulliganCount < PersonalMulliganTrainer.minimumPerClass)
                         let fallbackMessage: String = deckNeedsBalance
-                            ? String(localized: "Using your global style until this deck has at least \(PersonalMulliganTrainer.minimumPerClass) Keeps and \(PersonalMulliganTrainer.minimumPerClass) Mulligans (currently \(model.deckKeepCount) Keep, \(model.deckMulliganCount) Mulligan).")
+                            ? String(localized: "Using your global style until this deck has at least \(PersonalMulliganTrainer.minimumPerClass) Keeps and \(PersonalMulliganTrainer.minimumPerClass) Mulligans (currently \(model.deckKeepCount) Keeps, \(model.deckMulliganCount) Mulligans).")
                             : String(localized: "Using your global style across decks until this deck reaches \(PersonalMulliganTrainer.minimumSamples) hands (\(remainingForDeck) more needed).")
-                        Text(fallbackMessage)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            ProgressView(value: Double(min(model.deckSampleCount, PersonalMulliganTrainer.minimumSamples)), total: Double(PersonalMulliganTrainer.minimumSamples))
+                                .tint(.indigo)
+                            Text(fallbackMessage)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
 
                     if !model.learnedInsights.isEmpty {
@@ -1092,28 +1295,41 @@ struct HandSimulatorView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Menu {
+                HStack(spacing: 8) {
                     if deckCount > 0 {
-                        Button(role: .destructive) {
-                            showingResetDeckConfirm = true
+                        Button {
+                            showingSavedHandsSheet = true
                         } label: {
-                            Label("Reset This Deck (\(deckCount) hands)", systemImage: "trash")
+                            Label("Review Saved Hands (\(deckCount))", systemImage: "list.bullet.rectangle")
+                                .font(.caption.weight(.semibold))
                         }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
-                    if globalCount > 0 {
-                        Button(role: .destructive) {
-                            showingResetAllConfirm = true
-                        } label: {
-                            Label("Reset All Decks (\(globalCount) hands)", systemImage: "trash.fill")
+
+                    Menu {
+                        if deckCount > 0 {
+                            Button(role: .destructive) {
+                                showingResetDeckConfirm = true
+                            } label: {
+                                Label("Reset This Deck (\(deckCount) hands)", systemImage: "trash")
+                            }
                         }
+                        if globalCount > 0 {
+                            Button(role: .destructive) {
+                                showingResetAllConfirm = true
+                            } label: {
+                                Label("Reset All Decks (\(globalCount) hands)", systemImage: "trash.fill")
+                            }
+                        }
+                    } label: {
+                        Label("Reset", systemImage: "trash")
+                            .font(.caption.weight(.semibold))
                     }
-                } label: {
-                    Label("Reset Training Data", systemImage: "trash")
-                        .font(.caption.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .tint(.red)
+                    .controlSize(.small)
                 }
-                .buttonStyle(.bordered)
-                .tint(.red)
-                .controlSize(.small)
             }
             .padding(.top, 6)
         }
@@ -1407,12 +1623,15 @@ struct HandSimulatorView: View {
                 Spacer()
                 Text(
                     simulator.turnNumber == 0
-                        ? (simulator.goingFirst ? "Opening 5 · Tap card for details" : "Opp T1 · Only [Action] plays now")
-                        : "Green = playable now"
+                        ? (simulator.goingFirst
+                            ? "Opening 5 · Tap card for details"
+                            : "Opp's T1 ([Action] only) · Tap Draw (T1) for your turn")
+                        : "Green = playable · Hold card to play (Res: \(simulator.simulatedSpendableCost))"
                 )
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
             }
 
             LazyVGrid(columns: handColumns, spacing: 10) {
@@ -1500,6 +1719,55 @@ struct HandSimulatorView: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        Button {
+                            detailCard = instance.card
+                        } label: {
+                            Label("Inspect Card", systemImage: "info.circle")
+                        }
+                        if simulator.turnNumber > 0 && playable {
+                            Button {
+                                withReducedMotionAwareAnimation(reduceMotion, .snappy(duration: 0.2)) {
+                                    simulator.playCardFromHand(instance)
+                                }
+                                hapticCount += 1
+                            } label: {
+                                Label("Play Card (Cost \(instance.card.cost))", systemImage: "play.circle")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !simulator.playedCards.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Played (\(simulator.playedCards.count)) · Tap to return to hand")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(simulator.playedCards) { played in
+                                Button {
+                                    withReducedMotionAwareAnimation(reduceMotion, .snappy(duration: 0.2)) {
+                                        simulator.returnPlayedCardToHand(played)
+                                    }
+                                    hapticCount += 1
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        CardArtworkView(imageName: played.variant.imageName, size: .thumbnail, cornerRadius: 4)
+                                            .frame(width: 24)
+                                        Text(played.card.name)
+                                            .font(.caption2.weight(.medium))
+                                            .lineLimit(1)
+                                    }
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(.secondary.opacity(0.12), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1607,6 +1875,95 @@ struct HandSimulatorView: View {
                         value: item.nextDrawProbability.precisePercentFormatted,
                         subtitle: String(localized: "\(item.remainingCopies) left")
                     )
+                }
+            }
+        }
+    }
+}
+
+private struct SavedTrainingSamplesSheet: View {
+    @Environment(CardCatalog.self) private var catalog
+    @Environment(\.dismiss) private var dismiss
+
+    let deckName: String
+    let samples: [MulliganTrainingSample]
+    let onDeleteSample: (MulliganTrainingSample) -> Void
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if samples.isEmpty {
+                    ContentUnavailableView(
+                        "No Saved Hands",
+                        systemImage: "hand.raised",
+                        description: Text("Practice in Quiz Mode to train Your Model on this deck.")
+                    )
+                } else {
+                    List {
+                        Section {
+                            ForEach(samples) { sample in
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack(spacing: 6) {
+                                        Text(sample.keptHand ? "Keep" : "Mulligan")
+                                            .font(.caption2.weight(.bold))
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 2)
+                                            .foregroundStyle(.white)
+                                            .background(sample.keptHand ? Color.green : Color.orange, in: Capsule())
+
+                                        Text(sample.goingFirst ? "Going 1st" : "Going 2nd (EX)")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(.secondary)
+
+                                        Text("· \(sample.source == .playerStyle ? String(localized: "Override") : String(localized: "Quiz"))")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+
+                                        Spacer()
+
+                                        Text(sample.createdAt, format: .dateTime.month().day().hour().minute())
+                                            .font(.caption2)
+                                            .foregroundStyle(.tertiary)
+                                    }
+
+                                    HStack(spacing: 6) {
+                                        ForEach(Array(sample.handCardCodes.prefix(5).enumerated()), id: \.offset) { _, code in
+                                            if let card = catalog.card(for: code) {
+                                                CardArtworkView(imageName: card.defaultVariant.imageName, size: .thumbnail, cornerRadius: 5)
+                                                    .frame(width: 44)
+                                            } else {
+                                                Text(code)
+                                                    .font(.caption2.monospaced())
+                                                    .padding(4)
+                                                    .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(.vertical, 4)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button(role: .destructive) {
+                                        onDeleteSample(sample)
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                }
+                            }
+                        } header: {
+                            Text("\(deckName) · \(samples.count) saved hands")
+                        } footer: {
+                            Text("Swipe left on any hand to remove it from Your Model's training data.")
+                        }
+                    }
+                    .listStyle(.insetGrouped)
+                }
+            }
+            .navigationTitle("Saved Training Hands")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .fontWeight(.semibold)
                 }
             }
         }

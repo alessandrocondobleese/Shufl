@@ -127,8 +127,20 @@ struct CardFilterSheet: View {
                     Toggle("Has Burst", isOn: $filter.onlyBurst)
                     Toggle("Has Link Requirement", isOn: $filter.onlyWithLink)
                     Toggle("Dual Pilot / Command Only", isOn: $filter.onlyDualPilotCommand)
-                    TextField("Link Pilot or Trait (e.g. Amuro, Zeon)...", text: $filter.linkQuery)
-                        .autocorrectionDisabled()
+                    HStack {
+                        TextField("Link Pilot or Trait (e.g. Amuro, Zeon)...", text: $filter.linkQuery)
+                            .autocorrectionDisabled()
+                        if !filter.linkQuery.isEmpty {
+                            Button {
+                                filter.linkQuery = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Clear Link query")
+                        }
+                    }
                 }
 
                 Section("Combat Stats (Minimum)") {
@@ -212,7 +224,19 @@ struct CardFilterSheet: View {
                 }
 
                 Section("Traits") {
-                    TextField("Search traits (e.g. Zeon, Newtype)...", text: $traitSearch)
+                    HStack {
+                        TextField("Search traits (e.g. Zeon, Newtype)...", text: $traitSearch)
+                        if !traitSearch.isEmpty {
+                            Button {
+                                traitSearch = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Clear trait search")
+                        }
+                    }
                     chipRowContainer {
                         ForEach(visibleTraits, id: \.self) { trait in
                             filterChip(
@@ -226,8 +250,32 @@ struct CardFilterSheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
+            .sensoryFeedback(.selection, trigger: filter)
             .navigationTitle("Filter Cards")
             .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
+                let matchCount = catalog.isLoaded ? catalog.filtered(with: filter).count : 0
+                Button {
+                    dismiss()
+                } label: {
+                    Text(
+                        matchCount == 0
+                            ? String(localized: "No Matching Cards")
+                            : (matchCount == 1
+                                ? String(localized: "Show 1 Card")
+                                : String(localized: "Show \(matchCount) Cards"))
+                    )
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(matchCount == 0 ? .orange : .accentColor)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.bar)
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Reset") {
@@ -274,7 +322,8 @@ struct CardFilterSheet: View {
                     .lineLimit(1)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.vertical, 7)
+            .frame(minHeight: 34)
             .foregroundStyle(Color.primary)
             .background(
                 Capsule()

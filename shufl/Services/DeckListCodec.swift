@@ -21,14 +21,15 @@ nonisolated struct DeckImportResult: Hashable, Sendable {
 }
 
 nonisolated enum DeckListCodec {
+    // Supports "4 GD01-001", "4x GD01-001", "4xGD01-001", "4 GD01-001_p1", "4 GD01-001+"
     private static let qtyFirstRegex = try? NSRegularExpression(
-        pattern: #"^\s*(\d{1,3})\s*[xX×]?\s+([A-Za-z0-9]+-\d+)\b"#
+        pattern: #"^\s*(\d{1,3})(?:\s*[xX×]\s*|\s+)([A-Za-z0-9]+-\d+)(?:_[A-Za-z0-9]+|-P|\+)?(?=\s|$|[(\[,])"#
     )
     private static let codeFirstRegex = try? NSRegularExpression(
-        pattern: #"^\s*([A-Za-z0-9]+-\d+)(?:\s*[xX×]\s*|\s+)(\d{1,3})\b"#
+        pattern: #"^\s*([A-Za-z0-9]+-\d+)(?:_[A-Za-z0-9]+|-P|\+)?(?:\s*[xX×]\s*|\s+)(\d{1,3})\b"#
     )
     private static let sectionHeaderRegex = try? NSRegularExpression(
-        pattern: #"^(?:main(?:\s+deck)?|resource(?:\s+deck)?|tokens?(?:\s*(?:/|&)\s*ex)?|ex\s+cards?)(?:\s*\(\d+\))?$"#,
+        pattern: #"^(?:main(?:\s+deck)?|resource(?:\s+deck)?|tokens?(?:\s*(?:/|&)\s*ex)?|ex\s+cards?|units?|pilots?|commands?|bases?)(?:\s*[:\-])?(?:\s*(?:\(\d+\)|\d+))?$"#,
         options: [.caseInsensitive]
     )
 
@@ -88,6 +89,15 @@ nonisolated enum DeckListCodec {
                 if !isSectionHeader && suggestedName == nil && !header.isEmpty {
                     suggestedName = header
                 }
+                continue
+            }
+
+            // Plain un-commented section/category headers (e.g., "Main Deck", "Units (24)", "Resource Deck:")
+            let nsTrimmed = trimmed as NSString
+            if sectionHeaderRegex?.firstMatch(
+                in: trimmed,
+                range: NSRange(location: 0, length: nsTrimmed.length)
+            ) != nil {
                 continue
             }
 

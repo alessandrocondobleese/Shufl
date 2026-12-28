@@ -24,19 +24,23 @@ nonisolated struct RemainingDrawOdds: Hashable, Sendable, Identifiable {
 @Observable
 final class HandSimulator {
     private(set) var hand: [SimulatedCardInstance] = []
+    private(set) var playedCards: [SimulatedCardInstance] = []
     private(set) var shields: [SimulatedCardInstance] = []
     private(set) var library: [SimulatedCardInstance] = []
     private(set) var turnNumber: Int = 0
     private(set) var hasMulliganed: Bool = false
+    private(set) var spentTurnCost: Int = 0
     var goingFirst: Bool = true
     var revealShields: Bool = false
     var exResourceSpent: Bool = false
 
     private var sourceDeck: [SimulatedCardInstance] = []
+    private var initialDealSnapshot: (hand: [SimulatedCardInstance], shields: [SimulatedCardInstance], library: [SimulatedCardInstance])? = nil
 
     var totalDeckCount: Int { sourceDeck.count }
     var canDraw: Bool { !library.isEmpty }
     var canMulligan: Bool { !hasMulliganed && turnNumber == 0 && !hand.isEmpty && sourceDeck.count >= 5 }
+    var canReplayOpeningHand: Bool { initialDealSnapshot != nil && (turnNumber > 0 || hasMulliganed || !playedCards.isEmpty) }
 
     /// Simulated resources at the current turn (Turn 0 = opening hand before Turn 1 draw).
     var simulatedResources: Int {
@@ -52,7 +56,7 @@ final class HandSimulator {
     }
 
     var simulatedSpendableCost: Int {
-        simulatedResources + (hasSimulatedEXResource ? 1 : 0)
+        max(0, simulatedResources + (hasSimulatedEXResource ? 1 : 0) - spentTurnCost)
     }
 
     /// Official Gundam TCG playability check:
@@ -142,9 +146,40 @@ final class HandSimulator {
         deck.removeFirst(shieldCount)
 
         library = deck
+        playedCards = []
         turnNumber = 0
         hasMulliganed = false
         exResourceSpent = false
+        spentTurnCost = 0
+        initialDealSnapshot = (hand: hand, shields: shields, library: library)
+    }
+
+    func replayOpeningHand() {
+        guard let snap = initialDealSnapshot else { return }
+        hand = snap.hand
+        shields = snap.shields
+        library = snap.library
+        playedCards = []
+        turnNumber = 0
+        hasMulliganed = false
+        exResourceSpent = false
+        spentTurnCost = 0
+    }
+
+    func playCardFromHand(_ instance: SimulatedCardInstance) {
+        guard let idx = hand.firstIndex(where: { $0.id == instance.id }) else { return }
+        let removed = hand.remove(at: idx)
+        playedCards.append(removed)
+        if turnNumber > 0 {
+            spentTurnCost += max(0, removed.card.cost)
+        }
+    }
+
+    func returnPlayedCardToHand(_ instance: SimulatedCardInstance) {
+        guard let idx = playedCards.firstIndex(where: { $0.id == instance.id }) else { return }
+        let card = playedCards.remove(at: idx)
+        hand.append(card)
+        spentTurnCost = max(0, spentTurnCost - max(0, card.card.cost))
     }
 
     /// Official Gundam TCG mulligan (CR 6-2-1):
@@ -175,8 +210,10 @@ final class HandSimulator {
         pool.removeFirst(shieldCount)
 
         library = pool
+        playedCards = []
         hasMulliganed = true
         exResourceSpent = false
+        spentTurnCost = 0
     }
 
     func drawNextCard() {
@@ -184,6 +221,7 @@ final class HandSimulator {
         library.removeFirst()
         hand.append(next)
         turnNumber += 1
+        spentTurnCost = 0
     }
 
     /// Break the top face-down Shield and add it to hand (if Burst pilot/draw) or inspect it.
@@ -215,7 +253,7 @@ final class HandSimulator {
             ("Base", { $0.isBase }),
             ("Burst", { $0.hasBurst }),
             ("Lv. ≤ 3", { $0.level <= 3 }),
-            ("Cost ≤ 2", { $0.cost <= 2 }),
+            (String(localized: "Cost ≤ 2"), { $0.cost <= 2 }),
         ]
 
         return categories.map { label, predicate in

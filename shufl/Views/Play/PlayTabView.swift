@@ -3,6 +3,7 @@ import UIKit
 
 struct PlayTabView: View {
     @Environment(LiveMatchEngine.self) private var liveMatch
+    @Environment(\.scenePhase) private var scenePhase
 
     var onSwitchTab: ((RootTabView.AppTab) -> Void)? = nil
 
@@ -32,13 +33,16 @@ struct PlayTabView: View {
             FinishMatchSheet()
         }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = liveMatch.isMatchActive
+            UIApplication.shared.isIdleTimerDisabled = liveMatch.isMatchActive && scenePhase == .active
             if liveMatch.isMatchActive {
                 liveMatch.reconcileTimer()
             }
         }
         .onChange(of: liveMatch.isMatchActive) {
-            UIApplication.shared.isIdleTimerDisabled = liveMatch.isMatchActive
+            UIApplication.shared.isIdleTimerDisabled = liveMatch.isMatchActive && scenePhase == .active
+        }
+        .onChange(of: scenePhase) {
+            UIApplication.shared.isIdleTimerDisabled = liveMatch.isMatchActive && scenePhase == .active
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false

@@ -28,6 +28,8 @@ struct FinishMatchSheet: View {
     @State private var showingDiscardConfirm = false
     @State private var showingNewSessionAlert = false
     @State private var newSessionTitle = ""
+    @State private var showMoreDetails = false
+    @State private var saveHapticCount = 0
 
     private var linkedDeck: Deck? {
         if let id = selectedDeckID, let match = decks.first(where: { $0.id == id }) {
@@ -131,7 +133,7 @@ struct FinishMatchSheet: View {
                         }
                     }
 
-                    TextField("Opponent's deck (e.g. Blue/White Wing, Zeon Rush)", text: $opponentArchetype)
+                    TextField("Deck name (optional — colors alone work too)", text: $opponentArchetype)
 
                     if !archetypeSuggestions.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -139,6 +141,12 @@ struct FinishMatchSheet: View {
                                 ForEach(archetypeSuggestions, id: \.self) { suggestion in
                                     Button(suggestion) {
                                         opponentArchetype = suggestion
+                                        if let matched = existingMatches.first(where: {
+                                            $0.opponentArchetype.caseInsensitiveCompare(suggestion) == .orderedSame
+                                                && !$0.opponentColors.isEmpty
+                                        }) {
+                                            opponentColors = Set(matched.opponentColors)
+                                        }
                                     }
                                     .font(.caption2.weight(.medium))
                                     .padding(.horizontal, 9)
@@ -158,80 +166,90 @@ struct FinishMatchSheet: View {
                         }
                     }
 
-                    HStack {
-                        Picker("Session / Event", selection: $selectedSessionID) {
-                            Text("None").tag(UUID?.none)
-                            ForEach(sessions) { session in
-                                Text(session.displayName).tag(Optional(session.id))
-                            }
-                        }
-                        Button {
-                            newSessionTitle = ""
-                            showingNewSessionAlert = true
-                        } label: {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.title3)
-                                .foregroundStyle(Color.accentColor)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Create new session")
-                    }
-
-                    Picker("Deciding Factor", selection: $decidingFactor) {
-                        Text("None").tag(MatchDecidingFactor?.none)
-                        ForEach(MatchDecidingFactor.allCases) { factor in
-                            Label(factor.displayName, systemImage: factor.systemImage).tag(Optional(factor))
-                        }
-                    }
-
-                    if !deckCardsForMVP.isEmpty {
-                        Picker("Key / MVP Card", selection: $keyCardCode) {
-                            Text("None").tag(String?.none)
-                            ForEach(deckCardsForMVP) { card in
-                                Text("\(card.name) (\(card.code))").tag(Optional(card.code))
-                            }
-                        }
-                    }
-
                     TextField("Notes (misplays, key turns, tech cards...)", text: $notes, axis: .vertical)
                         .lineLimit(2...4)
-                }
 
-                Section {
-                    Toggle(isOn: $isRulesDispute) {
-                        Label("Flag as Irregular Game", systemImage: "exclamationmark.shield")
-                    }
-                    .tint(.orange)
+                    DisclosureGroup("More Details (Optional)", isExpanded: $showMoreDetails) {
+                        HStack {
+                            Picker("Session / Event", selection: $selectedSessionID) {
+                                Text("None").tag(UUID?.none)
+                                ForEach(sessions) { session in
+                                    Text(session.displayName).tag(Optional(session.id))
+                                }
+                            }
+                            Button {
+                                newSessionTitle = ""
+                                showingNewSessionAlert = true
+                            } label: {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(Color.accentColor)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Create new session")
+                        }
 
-                    if isRulesDispute {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(MatchRecord.rulesDisputePresets, id: \.self) { preset in
-                                    let isSelected = rulesDisputeReason == preset
-                                    Button(preset) {
-                                        rulesDisputeReason = isSelected ? "" : preset
-                                    }
-                                    .font(.caption2.weight(.medium))
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 6)
-                                    .foregroundStyle(isSelected ? .white : .orange)
-                                    .background(
-                                        Capsule().fill(isSelected ? Color.orange : Color.orange.opacity(0.14))
-                                    )
-                                    .buttonStyle(.plain)
+                        Picker("Deciding Factor", selection: $decidingFactor) {
+                            Text("None").tag(MatchDecidingFactor?.none)
+                            ForEach(MatchDecidingFactor.allCases) { factor in
+                                Label(factor.displayName, systemImage: factor.systemImage).tag(Optional(factor))
+                            }
+                        }
+
+                        if !deckCardsForMVP.isEmpty {
+                            Picker("Key / MVP Card", selection: $keyCardCode) {
+                                Text("None").tag(String?.none)
+                                ForEach(deckCardsForMVP) { card in
+                                    Text("\(card.name) (\(card.code))").tag(Optional(card.code))
                                 }
                             }
                         }
 
-                        TextField("What happened? (optional)", text: $rulesDisputeReason)
+                        Toggle(isOn: $isRulesDispute) {
+                            Label("Flag as Irregular Game", systemImage: "exclamationmark.shield")
+                        }
+                        .tint(.orange)
+
+                        if isRulesDispute {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(MatchRecord.rulesDisputePresets, id: \.self) { preset in
+                                        let isSelected = rulesDisputeReason == preset
+                                        Button(preset) {
+                                            rulesDisputeReason = isSelected ? "" : preset
+                                        }
+                                        .font(.caption2.weight(.medium))
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 6)
+                                        .foregroundStyle(isSelected ? .white : .orange)
+                                        .background(
+                                            Capsule().fill(isSelected ? Color.orange : Color.orange.opacity(0.14))
+                                        )
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+
+                            TextField("What happened? (optional)", text: $rulesDisputeReason)
+
+                            Text("Flagged games stay in your match history and sessions, but are excluded from deck win rate stats by default.")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                } footer: {
-                    Text("Flagged games stay in your match history and sessions, but are excluded from deck win rate stats by default.")
                 }
 
                 Section {
+                    Button {
+                        saveAndEnd(playAgainSameOpponent: true)
+                    } label: {
+                        Label("Save & Rematch Same Opponent", systemImage: "arrow.clockwise.circle.fill")
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+
                     Button(role: .destructive) {
                         showingDiscardConfirm = true
                     } label: {
@@ -240,6 +258,9 @@ struct FinishMatchSheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
+            .sensoryFeedback(.selection, trigger: outcome)
+            .sensoryFeedback(.success, trigger: saveHapticCount)
             .navigationTitle("Finish Match")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -285,10 +306,11 @@ struct FinishMatchSheet: View {
                 opponentArchetype = liveMatch.opponentArchetype
                 notes = liveMatch.generatedMatchNote
 
-                // Sticky session: default to latest session from the past 24 hours
+                // Sticky session: default to latest session from the past 24 hours & sync its Play Setting
                 if let latest = sessions.first,
                    Date().timeIntervalSince(latest.date) <= 24 * 60 * 60 {
                     selectedSessionID = latest.id
+                    context = latest.context
                 }
 
                 // Official Gundam TCG rule: 0 Shields only loses when Base is ALSO broken (not behind an active Base)
@@ -314,8 +336,9 @@ struct FinishMatchSheet: View {
         }
     }
 
-    private func saveAndEnd() {
+    private func saveAndEnd(playAgainSameOpponent: Bool = false) {
         let orderedColors = GundamColor.allCases.filter { opponentColors.contains($0) }
+        let trimmedArchetype = opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines)
         if let deck = linkedDeck {
             let record = MatchRecord(
                 deckNameSnapshot: deck.name,
@@ -323,7 +346,7 @@ struct FinishMatchSheet: View {
                 outcome: outcome,
                 turnOrder: turnOrder,
                 opponentColors: orderedColors,
-                opponentArchetype: opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines),
+                opponentArchetype: trimmedArchetype,
                 didMulligan: didMulligan,
                 context: context,
                 keyCardCode: keyCardCode,
@@ -346,7 +369,7 @@ struct FinishMatchSheet: View {
                 outcome: outcome,
                 turnOrder: turnOrder,
                 opponentColors: orderedColors,
-                opponentArchetype: opponentArchetype.trimmingCharacters(in: .whitespacesAndNewlines),
+                opponentArchetype: trimmedArchetype,
                 didMulligan: didMulligan,
                 context: context,
                 turnCount: liveMatch.turnNumber,
@@ -359,7 +382,15 @@ struct FinishMatchSheet: View {
             modelContext.insert(record)
             record.session = selectedSession
         }
-        liveMatch.endAndResetMatch()
+        try? modelContext.save()
+        saveHapticCount += 1
+        if playAgainSameOpponent {
+            liveMatch.opponentColors = orderedColors
+            liveMatch.opponentArchetype = trimmedArchetype
+            liveMatch.endAndResetMatch(keepOpponentInfo: true)
+        } else {
+            liveMatch.endAndResetMatch(keepOpponentInfo: false)
+        }
         dismiss()
     }
 }

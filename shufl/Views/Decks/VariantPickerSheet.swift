@@ -9,6 +9,8 @@ struct VariantPickerSheet: View {
     let card: Card
     let section: DeckSection
 
+    @State private var hapticCount = 0
+
     private var entriesForCard: [DeckEntry] {
         deck.entries(in: section).filter { $0.cardCode == card.code }
     }
@@ -59,6 +61,7 @@ struct VariantPickerSheet: View {
                             HStack(spacing: 4) {
                                 Button {
                                     deck.addCard(card, variant: variant, quantity: -1, section: section, in: modelContext)
+                                    hapticCount += 1
                                 } label: {
                                     Image(systemName: "minus.circle.fill")
                                         .font(.title2)
@@ -74,8 +77,10 @@ struct VariantPickerSheet: View {
                                     .font(.headline.monospacedDigit())
                                     .frame(minWidth: 20)
 
+                                let atMainCap = (section == .main && totalAcrossVariants >= DeckValidationReport.maxCopiesPerCardCode)
                                 Button {
                                     deck.addCard(card, variant: variant, quantity: 1, section: section, in: modelContext)
+                                    hapticCount += 1
                                 } label: {
                                     Image(systemName: "plus.circle.fill")
                                         .font(.title2)
@@ -83,16 +88,28 @@ struct VariantPickerSheet: View {
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(atMainCap ? Color.secondary.opacity(0.3) : Color.accentColor)
+                                .disabled(atMainCap)
                                 .accessibilityLabel("Add 1 copy of \(variant.displayRarity)")
                             }
                         }
                         .padding(.vertical, 4)
+
+                        if totalAcrossVariants > 0 && currentQty < totalAcrossVariants {
+                            Button {
+                                useVariantForAllCopies(variant)
+                                hapticCount += 1
+                            } label: {
+                                Label("Use \(variant.displayRarity) for All \(totalAcrossVariants)×", systemImage: "sparkles.rectangle.stack")
+                                    .font(.caption.weight(.semibold))
+                            }
+                        }
                     }
                 }
             }
             .navigationTitle("Artwork Variants")
             .navigationBarTitleDisplayMode(.inline)
+            .sensoryFeedback(.impact(weight: .light), trigger: hapticCount)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
@@ -100,6 +117,15 @@ struct VariantPickerSheet: View {
                 }
             }
         }
+    }
+
+    private func useVariantForAllCopies(_ target: CardVariant) {
+        let total = totalAcrossVariants
+        guard total > 0 else { return }
+        for entry in entriesForCard {
+            deck.removeEntry(entry, in: modelContext)
+        }
+        deck.addCard(card, variant: target, quantity: total, section: section, in: modelContext)
     }
 
     private func quantity(for variant: CardVariant) -> Int {

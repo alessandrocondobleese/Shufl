@@ -22,6 +22,7 @@ struct MatchPerformanceSection: View {
     }
 
     @State private var matchupGrouping: MatchupGrouping = .archetype
+    @State private var selectedTrendIndex: Int? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -31,6 +32,17 @@ struct MatchPerformanceSection: View {
             }
             if report.trend.count >= 2 {
                 winRateTrendChart
+            } else if report.trend.count == 1 {
+                HStack(spacing: 8) {
+                    Image(systemName: "chart.line.uptrend.xyaxis")
+                        .foregroundStyle(.secondary)
+                    Text("Win Rate Trend · Log 1 more match to plot your trend")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(12)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             splitsComparisonCard
             matchupMatrixCard
@@ -190,6 +202,8 @@ struct MatchPerformanceSection: View {
                         }
                     }
                     .frame(height: 12)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(row.deckName): \(row.record.winRate.percentFormatted), record \(row.record.recordString)")
 
                     HStack(spacing: 12) {
                         Text("1st: \(row.goingFirst.total > 0 ? "\(row.goingFirst.winRate.percentFormatted) (\(row.goingFirst.recordString))" : "—")")
@@ -202,6 +216,14 @@ struct MatchPerformanceSection: View {
                     Divider()
                 }
             }
+
+            HStack {
+                Text("0% — 50% — 100%")
+                Spacer()
+                Text("Muted = <5 games")
+            }
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.tertiary)
         }
         .padding(14)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -214,9 +236,18 @@ struct MatchPerformanceSection: View {
             if xMax <= 6 { return Array(1...xMax) }
             let strideVal = max(1, Int((Double(xMax) / 5.0).rounded()))
             var ticks = Array(stride(from: 1, through: xMax, by: strideVal))
-            if ticks.last != xMax { ticks.append(xMax) }
+            if let last = ticks.last, last != xMax {
+                if xMax - last < max(2, strideVal / 2) {
+                    ticks[ticks.count - 1] = xMax
+                } else {
+                    ticks.append(xMax)
+                }
+            }
             return ticks
         }()
+        let selectedPoint = selectedTrendIndex.flatMap { idx in
+            report.trend.first(where: { $0.matchIndex == idx })
+        }
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -228,10 +259,40 @@ struct MatchPerformanceSection: View {
                     .foregroundStyle(.secondary)
             }
 
+            if let sel = selectedPoint {
+                HStack(spacing: 8) {
+                    Text("#\(sel.matchIndex)")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                    Text(sel.outcome.displayName)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(sel.outcome.accentColor)
+                    Text(sel.date, format: .dateTime.month().day())
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("Overall \(sel.cumulativeWinRate.percentFormatted)")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                    if showRollingTen && sel.matchIndex >= 10 {
+                        Text("· L10 \(sel.rollingTenWinRate.percentFormatted)")
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.indigo)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+
             Chart {
                 RuleMark(y: .value("50%", 50))
                     .foregroundStyle(.secondary.opacity(0.45))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+
+                if let selIdx = selectedTrendIndex {
+                    RuleMark(x: .value("Selected", selIdx))
+                        .foregroundStyle(Color.accentColor.opacity(0.45))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5))
+                }
 
                 ForEach(report.trend) { point in
                     LineMark(
@@ -259,9 +320,15 @@ struct MatchPerformanceSection: View {
                         y: .value("Win Rate", point.cumulativeWinRate * 100)
                     )
                     .foregroundStyle(point.outcome.accentColor)
-                    .symbolSize(36)
+                    .symbol(by: .value("Outcome", point.outcome.rawValue))
+                    .symbolSize(report.trend.count > 20 ? 22 : 36)
                 }
             }
+            .chartSymbolScale([
+                MatchOutcome.win.rawValue: .circle,
+                MatchOutcome.loss.rawValue: .cross,
+                MatchOutcome.draw.rawValue: .diamond,
+            ])
             .chartXScale(domain: 1...xMax)
             .chartXAxis {
                 AxisMarks(values: xTicks) { val in
@@ -286,10 +353,11 @@ struct MatchPerformanceSection: View {
                     }
                 }
             }
+            .chartXSelection(value: $selectedTrendIndex)
             .chartLegend(.hidden)
             .frame(height: 165)
 
-            // Unified custom legend with exact colors & strokes
+            // Unified custom legend with distinct color-blind-safe shapes & strokes
             WrappingChipLayout(spacing: 12, lineSpacing: 4) {
                 Label("Overall", systemImage: "minus")
                     .foregroundStyle(Color.accentColor)
@@ -297,16 +365,22 @@ struct MatchPerformanceSection: View {
                     Label("Last 10", systemImage: "ellipsis")
                         .foregroundStyle(Color.indigo)
                 }
-                Label("Win", systemImage: "circle.fill")
+                Label("Win", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                Label("Loss", systemImage: "circle.fill")
+                Label("Loss", systemImage: "xmark.circle.fill")
                     .foregroundStyle(.red)
                 if report.trend.contains(where: { $0.outcome == .draw }) {
-                    Label("Draw", systemImage: "circle.fill")
+                    Label("Draw", systemImage: "minus.diamond.fill")
                         .foregroundStyle(.orange)
                 }
             }
             .font(.caption2.weight(.semibold))
+
+            if !showRollingTen {
+                Text("Last 10 line unlocks at 10 games")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
         }
         .padding(14)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -379,10 +453,12 @@ struct MatchPerformanceSection: View {
                             Text(row.record.recordString)
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
+                                .layoutPriority(1)
                             Text(row.record.winRate.percentFormatted)
                                 .font(.caption.weight(.bold).monospacedDigit())
                                 .foregroundStyle(matchupTint)
                                 .frame(minWidth: 38, alignment: .trailing)
+                                .layoutPriority(1)
                         }
                         GeometryReader { geo in
                             let w = geo.size.width
@@ -393,6 +469,8 @@ struct MatchPerformanceSection: View {
                             }
                         }
                         .frame(height: 10)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(row.label): \(row.record.winRate.percentFormatted), record \(row.record.recordString)")
 
                         HStack(spacing: 12) {
                             Text("1st: \(row.goingFirst.total > 0 ? "\(row.goingFirst.winRate.percentFormatted) (\(row.goingFirst.recordString))" : "—")")
@@ -403,6 +481,14 @@ struct MatchPerformanceSection: View {
                     }
                     .padding(.vertical, 2)
                 }
+
+                HStack {
+                    Text("0% — 50% — 100%")
+                    Spacer()
+                    Text("Muted = <5 games")
+                }
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.tertiary)
             }
         }
         .padding(14)
@@ -412,6 +498,8 @@ struct MatchPerformanceSection: View {
     private func gameCountPill(_ count: Int) -> some View {
         Text(count == 1 ? String(localized: "1 game") : String(localized: "\(count) games"))
             .font(.caption2.weight(.semibold).monospacedDigit())
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .foregroundStyle(.secondary)

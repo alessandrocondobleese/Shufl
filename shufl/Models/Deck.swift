@@ -183,7 +183,25 @@ final class Deck {
             context.insert(restored)
             restored.deck = self
         }
+        if let cover = coverCardCode, totalQuantity(for: cover) == 0 {
+            if let fallback = entries(in: .main).first {
+                coverCardCode = fallback.cardCode
+                coverVariantID = fallback.variantID
+            } else {
+                coverCardCode = nil
+                coverVariantID = nil
+            }
+        }
         updatedAt = Date()
+    }
+
+    /// Canonical fingerprint of Main Deck card codes & consolidated quantities (ignoring art variants, deck name, and notes).
+    var canonicalMainDeckSignature: String {
+        var counts: [String: Int] = [:]
+        for entry in safeEntries where entry.section == .main && entry.quantity > 0 {
+            counts[entry.cardCode, default: 0] += entry.quantity
+        }
+        return counts.keys.sorted().map { "\($0):\(counts[$0] ?? 0)" }.joined(separator: "|")
     }
 
     func resolvedEntries(using catalog: CardCatalog, section: DeckSection? = nil) -> [ResolvedDeckEntry] {

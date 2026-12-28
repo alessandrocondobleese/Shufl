@@ -45,6 +45,7 @@ struct PlaySetupView: View {
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Play")
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.impact(weight: .medium), trigger: rollTriggerCount)
@@ -251,6 +252,15 @@ struct PlaySetupView: View {
                     Text("Going 2nd (EX)").tag(false)
                 }
                 .pickerStyle(.segmented)
+
+                Text(
+                    liveMatch.goingFirst
+                        ? "Going 1st: starts with 1 active Resource & draws on Turn 1. Both start with 6 Shields + EX Base (3 HP)."
+                        : "Going 2nd: starts with 1 single-use EX Resource (+1 Lv/Cost). Both start with 6 Shields + EX Base (3 HP)."
+                )
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14)
@@ -275,9 +285,20 @@ struct PlaySetupView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Opponent (Optional)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                HStack {
+                    Text("Opponent (Optional)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if !liveMatch.opponentColors.isEmpty || !liveMatch.opponentArchetype.isEmpty {
+                        Button("Clear") {
+                            liveMatch.opponentColors = []
+                            liveMatch.opponentArchetype = ""
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.red)
+                    }
+                }
 
                 HStack(spacing: 8) {
                     ForEach(GundamColor.allCases) { color in
@@ -318,6 +339,12 @@ struct PlaySetupView: View {
                             ForEach(archetypeSuggestions, id: \.self) { suggestion in
                                 Button(suggestion) {
                                     liveMatch.opponentArchetype = suggestion
+                                    if let matched = existingMatches.first(where: {
+                                        $0.opponentArchetype.caseInsensitiveCompare(suggestion) == .orderedSame
+                                            && !$0.opponentColors.isEmpty
+                                    }) {
+                                        liveMatch.opponentColors = matched.opponentColors
+                                    }
                                 }
                                 .font(.caption2.weight(.medium))
                                 .padding(.horizontal, 9)
@@ -335,26 +362,33 @@ struct PlaySetupView: View {
     }
 
     private var startButton: some View {
-        Button {
-            startLiveMatch()
-        } label: {
-            if liveMatch.mode == .soloCopilot && !catalog.isLoaded {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Loading Card Catalog...")
-                }
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-            } else {
-                Label("Start \(liveMatch.mode.displayName)", systemImage: "play.fill")
+        VStack(alignment: .leading, spacing: 8) {
+            if liveMatch.mode == .soloCopilot, let deck = activeDeck, deck.totalCount(in: .main) == 0 {
+                Label("This deck has no cards yet — add cards for live draw odds, or switch to Tabletop 2P.", systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+            Button {
+                startLiveMatch()
+            } label: {
+                if liveMatch.mode == .soloCopilot && !catalog.isLoaded {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Loading Card Catalog...")
+                    }
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
+                } else {
+                    Label("Start \(liveMatch.mode.displayName)", systemImage: "play.fill")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                }
             }
+            .buttonStyle(.borderedProminent)
+            .disabled(liveMatch.mode == .soloCopilot && (activeDeck == nil || !catalog.isLoaded))
         }
-        .buttonStyle(.borderedProminent)
-        .disabled(liveMatch.mode == .soloCopilot && (activeDeck == nil || !catalog.isLoaded))
     }
 
     private func toggleOpponentColor(_ color: GundamColor) {

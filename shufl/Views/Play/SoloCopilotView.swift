@@ -3,6 +3,7 @@ import SwiftUI
 struct SoloCopilotView: View {
     @Environment(LiveMatchEngine.self) private var liveMatch
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let onEndMatch: () -> Void
     var onLeaveLive: (() -> Void)? = nil
@@ -27,6 +28,8 @@ struct SoloCopilotView: View {
     @State private var searchText: String = ""
     @State private var detailCard: Card? = nil
     @State private var hapticCounter = 0
+    @State private var heavyHapticCounter = 0
+    @State private var warningHapticCounter = 0
     @State private var pendingDeployBase: Card? = nil
     @State private var lastMarkedToast: String? = nil
     @State private var lastMarkedCardCode: String? = nil
@@ -87,6 +90,7 @@ struct SoloCopilotView: View {
                     .frame(maxWidth: 720)
                     .frame(maxWidth: .infinity)
                 }
+                .scrollDismissesKeyboard(.interactively)
             }
         }
         .overlay(alignment: .bottom) {
@@ -96,13 +100,9 @@ struct SoloCopilotView: View {
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
                     Button("Undo") {
-                        if let code = lastMarkedCardCode {
-                            liveMatch.restoreCopy(cardCode: code)
-                        } else {
-                            liveMatch.undoLastAction()
-                        }
+                        liveMatch.undoLastAction()
                         toastTask?.cancel()
-                        withAnimation {
+                        withReducedMotionAwareAnimation(reduceMotion) {
                             lastMarkedToast = nil
                             lastMarkedCardCode = nil
                         }
@@ -115,11 +115,22 @@ struct SoloCopilotView: View {
                 .padding(.vertical, 9)
                 .glassEffect(.regular, in: Capsule())
                 .padding(.bottom, 12)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
         .navigationBarHidden(true)
         .sensoryFeedback(.impact(weight: .light), trigger: hapticCounter)
+        .sensoryFeedback(.impact(weight: .medium), trigger: heavyHapticCounter)
+        .sensoryFeedback(.warning, trigger: warningHapticCounter)
+        .onChange(of: liveMatch.isOvertime) {
+            if liveMatch.isOvertime { warningHapticCounter += 1 }
+        }
+        .onChange(of: liveMatch.yourBoard.shields) {
+            if liveMatch.yourBoard.shields == 0 { warningHapticCounter += 1 }
+        }
+        .onChange(of: liveMatch.opponentBoard.shields) {
+            if liveMatch.opponentBoard.shields == 0 { warningHapticCounter += 1 }
+        }
         .sheet(item: $detailCard) { card in
             CardDetailSheet(card: card)
         }
@@ -186,7 +197,7 @@ struct SoloCopilotView: View {
                 }
             }
             .font(.caption.weight(.bold).monospacedDigit())
-            .contentTransition(.numericText())
+            .accessibleNumericTransition()
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
             .background((liveMatch.isYourTurn ? Color.blue : Color.red).opacity(0.16), in: Capsule())
@@ -201,9 +212,9 @@ struct SoloCopilotView: View {
                         .font(.caption2)
                     Text(liveMatch.formattedTimer)
                         .font(.caption.weight(.bold).monospacedDigit())
-                        .contentTransition(.numericText())
+                        .accessibleNumericTransition()
                     if liveMatch.isOvertime {
-                        Text("· TB \(liveMatch.yourBoard.shieldAndBaseCount)–\(liveMatch.opponentBoard.shieldAndBaseCount)")
+                        Text("· Tiebreak \(liveMatch.yourBoard.shieldAndBaseCount)–\(liveMatch.opponentBoard.shieldAndBaseCount)")
                             .font(.caption2.weight(.bold).monospacedDigit())
                     }
                 }
@@ -272,7 +283,7 @@ struct SoloCopilotView: View {
 
     private var opponentStrip: some View {
         let opp = liveMatch.opponentBoard
-        let oppTitle = liveMatch.opponentArchetype.isEmpty ? "Opponent" : liveMatch.opponentArchetype
+        let oppTitle = liveMatch.opponentArchetype.isEmpty ? String(localized: "Opponent") : liveMatch.opponentArchetype
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -319,15 +330,23 @@ struct SoloCopilotView: View {
                                 hapticCounter += 1
                             }
                             ForEach([2, 4, 5, 6, 7], id: \.self) { hp in
-                                Button("Base (\(hp) HP)") {
-                                    liveMatch.deployBase(forYou: false, name: "Base", hp: hp)
+                                Button("Base (\(hp) HP · −1 Shield)") {
+                                    liveMatch.deployBase(forYou: false, name: "Base", hp: hp, takeShieldToHand: true)
                                     hapticCounter += 1
+                                }
+                            }
+                            Menu("Deploy Keeping Shields") {
+                                ForEach([2, 4, 5, 6, 7], id: \.self) { hp in
+                                    Button("Base (\(hp) HP)") {
+                                        liveMatch.deployBase(forYou: false, name: "Base", hp: hp, takeShieldToHand: false)
+                                        hapticCounter += 1
+                                    }
                                 }
                             }
                             Divider()
                             Button("No Base (Broken)", role: .destructive) {
                                 liveMatch.breakBase(forYou: false)
-                                hapticCounter += 1
+                                heavyHapticCounter += 1
                             }
                         } label: {
                             HStack(spacing: 3) {
@@ -477,19 +496,26 @@ struct SoloCopilotView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("Lv.\(board.effectiveLevel) · \(board.activeResources) Active\(board.hasEXResource ? " +\(board.exResources) EX" : "")")
-                    .font(.subheadline.weight(.bold).monospacedDigit())
-                    .contentTransition(.numericText())
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .foregroundStyle(.white)
-                    .background(Color.accentColor, in: Capsule())
+                HStack(spacing: 5) {
+                    Text("Lv.\(board.effectiveLevel) · \(board.activeResources) Active\(board.hasEXResource ? " +\(board.exResources) EX" : "")")
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .accessibleNumericTransition()
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .foregroundStyle(.white)
+                        .background(Color.accentColor, in: Capsule())
+
+                    InfoPopoverButton(
+                        title: "Level, Resources & EX",
+                        message: "Level = Total Resources + EX Resources. EX Resources (0–5) are single-use tokens that add +1 Level and +1 Cost until spent. EX Base starts at 3 HP and blocks damage before your 6 Shields."
+                    )
+                }
             }
 
-            // Interactive 6-Shield Pips
+            // Interactive 6-Shield Pips (+ extra 7–8 Shields support)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Label("Shields (\(board.shields)/6)", systemImage: "shield.fill")
+                    Label("Shields (\(board.shields))", systemImage: "shield.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -523,6 +549,36 @@ struct SoloCopilotView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Your Shield \(idx)")
                         .accessibilityValue(isIntact ? "Intact" : "Broken")
+                    }
+
+                    if board.shields > 6 {
+                        Button {
+                            liveMatch.adjustShields(forYou: true, delta: -1)
+                            hapticCounter += 1
+                        } label: {
+                            Text("+\(board.shields - 6)")
+                                .font(.caption.weight(.bold).monospacedDigit())
+                                .frame(minWidth: 32, minHeight: 40)
+                                .foregroundStyle(.white)
+                                .background(Color.blue, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove 1 extra Shield")
+                    }
+
+                    if board.shields >= 6 && board.shields < PlayerBoardState.maxShields {
+                        Button {
+                            liveMatch.adjustShields(forYou: true, delta: 1)
+                            hapticCounter += 1
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.caption.weight(.bold))
+                                .frame(width: 32, height: 40)
+                                .foregroundStyle(Color.blue)
+                                .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Add 1 extra Shield (up to 8)")
                     }
                 }
             }
@@ -574,7 +630,8 @@ struct SoloCopilotView: View {
                         } label: {
                             Image(systemName: "minus.circle.fill")
                                 .font(.title2)
-                                .frame(width: 36, height: 36)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(board.baseHP > 0 ? Color.red : Color.secondary.opacity(0.25))
@@ -583,7 +640,7 @@ struct SoloCopilotView: View {
 
                         Text(board.hasActiveBase ? "\(board.baseHP) HP" : "0 HP")
                             .font(.headline.monospacedDigit())
-                            .contentTransition(.numericText())
+                            .accessibleNumericTransition()
                             .frame(minWidth: 46)
 
                         Button {
@@ -596,7 +653,8 @@ struct SoloCopilotView: View {
                         } label: {
                             Image(systemName: "plus.circle.fill")
                                 .font(.title2)
-                                .frame(width: 36, height: 36)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.teal)
@@ -615,19 +673,18 @@ struct SoloCopilotView: View {
                                 hapticCounter += 1
                             }
                             .font(.caption2.weight(.bold).monospacedDigit())
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
+                            .frame(minWidth: 36, minHeight: 34)
                             .foregroundStyle(.red)
                             .background(Color.red.opacity(0.12), in: Capsule())
                             .buttonStyle(.plain)
                         }
                         Button("Break") {
                             liveMatch.breakBase(forYou: true)
-                            hapticCounter += 1
+                            heavyHapticCounter += 1
                         }
                         .font(.caption2.weight(.bold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 34)
                         .foregroundStyle(.secondary)
                         .background(Color.secondary.opacity(0.14), in: Capsule())
                         .buttonStyle(.plain)
@@ -672,13 +729,21 @@ struct SoloCopilotView: View {
 
                 Button {
                     liveMatch.endTurn()
-                    hapticCounter += 1
+                    heavyHapticCounter += 1
                 } label: {
-                    Label("End Turn (+1 Res & Untap)", systemImage: "forward.fill")
-                        .font(.subheadline.weight(.bold))
-                        .frame(maxWidth: .infinity)
+                    Label(
+                        liveMatch.isYourTurn
+                            ? String(localized: "End Your Turn → Opp (+1 Res & Active)")
+                            : String(localized: "End Opp Turn → You (+1 Res & Active)"),
+                        systemImage: "forward.fill"
+                    )
+                    .font(.subheadline.weight(.bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(liveMatch.isYourTurn ? .blue : .red)
                 .controlSize(.large)
             }
 
@@ -746,7 +811,7 @@ struct SoloCopilotView: View {
                 HStack(spacing: 6) {
                     Text("\(liveMatch.libraryCardCount) in deck")
                         .font(.caption.weight(.bold).monospacedDigit())
-                        .contentTransition(.numericText())
+                        .accessibleNumericTransition()
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .background(
@@ -754,6 +819,12 @@ struct SoloCopilotView: View {
                             in: Capsule()
                         )
                         .foregroundStyle(liveMatch.libraryCardCount <= 5 ? Color.red : Color.blue)
+                    Text("Seen \(liveMatch.totalSeenCount)")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Color.secondary.opacity(0.12), in: Capsule())
+                        .foregroundStyle(.secondary)
                     Text("· \(liveMatch.yourBoard.shields) shields")
                         .font(.caption.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -790,13 +861,15 @@ struct SoloCopilotView: View {
                     TextField("Find card to mark seen...", text: $searchText)
                         .font(.subheadline)
                         .textFieldStyle(.plain)
+                        .submitLabel(.search)
                         .autocorrectionDisabled()
                     if !searchText.isEmpty {
                         Button { searchText = "" } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.body)
                                 .foregroundStyle(.secondary)
-                                .frame(width: 28, height: 28)
+                                .frame(width: 36, height: 36)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Clear search text")
@@ -1005,7 +1078,8 @@ struct SoloCopilotView: View {
                 } label: {
                     Image(systemName: "arrow.uturn.left.circle")
                         .font(.body)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(item.seenCopies > 0 ? Color.secondary : Color.secondary.opacity(0.25))
@@ -1018,7 +1092,8 @@ struct SoloCopilotView: View {
                 } label: {
                     Image(systemName: item.isPinned ? "star.fill" : "star")
                         .font(.body)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(item.isPinned ? Color.orange : Color.secondary.opacity(0.45))
@@ -1032,16 +1107,19 @@ struct SoloCopilotView: View {
 
     private func markCardSeenWithToast(_ item: TrackedCardState) {
         liveMatch.markSeen(cardCode: item.card.code)
+        if !searchText.isEmpty {
+            searchText = ""
+        }
         hapticCounter += 1
         toastTask?.cancel()
         lastMarkedCardCode = item.card.code
-        withAnimation(.snappy(duration: 0.2)) {
+        withReducedMotionAwareAnimation(reduceMotion, .snappy(duration: 0.2)) {
             lastMarkedToast = String(localized: "Seen: \(item.card.name)")
         }
         toastTask = Task {
             try? await Task.sleep(for: .seconds(2.2))
             guard !Task.isCancelled else { return }
-            withAnimation {
+            withReducedMotionAwareAnimation(reduceMotion) {
                 lastMarkedToast = nil
                 lastMarkedCardCode = nil
             }

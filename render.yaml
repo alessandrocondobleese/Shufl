@@ -15,11 +15,11 @@ services:
       - key: NEO4J_URI
         sync: false # Set to AuraDB URI: neo4j+s://<instance>.databases.neo4j.io
       - key: NEO4J_USER
-        value: neo4j
+        sync: false # AuraDB username (e.g. instance ID or neo4j)
       - key: NEO4J_PASSWORD
         sync: false # Set to your AuraDB password
       - key: NEO4J_DATABASE
-        value: neo4j
+        sync: false # AuraDB database name (e.g. instance ID or neo4j)
       - key: ADMIN_API_KEY
         generateValue: true
       - key: CORS_ORIGINS

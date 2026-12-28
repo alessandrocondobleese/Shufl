@@ -1,10 +1,28 @@
+# macOS / IDE
 .DS_Store
-DerivedData/
-*.xcuserstate
-xcuserdata/
-__pycache__/
-*.pyc
-.cache/
-cards.json
-transformed_cards.json
-data/
+*.swp
+.idea/
+.vscode/
+
+# Secrets (never commit!)
+.env
+.env.*
+!.env.example
+
+# Python / ShuflApi caches
+ShuflApi/.venv/
+ShuflApi/__pycache__/
+ShuflApi/data/images/
+ShuflApi/data/raw_cards.json
+ShuflApi/data/*.sqlite*
+ShuflApi/neo4j_data/
+ShuflApi/neo4j_logs/
+
+# Node / ShuflWeb
+ShuflWeb/node_modules/
+ShuflWeb/dist/
+
+# iOS local scraper cache & user xcode state
+Shufl/.cache/
+Shufl/shufl.xcodeproj/xcuserdata/
+Shufl/shufl.xcodeproj/project.xcworkspace/xcuserdata/

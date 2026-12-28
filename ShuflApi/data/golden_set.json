@@ -1,0 +1,170 @@
+{
+  "version": "1.0",
+  "description": "Curated Gundam TCG golden regression set covering complex mechanics, state engines, counters, Development, dual Pilot+Command, and conditional Pair triggers.",
+  "cases": [
+    {
+      "card_code": "EB01-001",
+      "name": "Gundam Astray Red Frame Custom (EX)",
+      "expected_mechanics": ["EXILE_FROM_TRASH", "REST_UNIT", "FREEZE_RESTED"],
+      "expected_produces_states": ["ENEMY_RESTED"],
+      "expected_requires_states": ["TRASH_POPULATED", "ENEMY_DAMAGED"]
+    },
+    {
+      "card_code": "EB01-002",
+      "name": "Hi-Nu Gundam (EX)",
+      "expected_mechanics": ["REST_UNIT", "SET_ACTIVE"],
+      "expected_produces_states": ["ENEMY_RESTED"],
+      "expected_requires_states": ["MULTIPLE_RESTED_BOARD"]
+    },
+    {
+      "card_code": "EB01-004",
+      "name": "Gundam Barbatos Lupus Rex (EX)",
+      "expected_mechanics": ["RECOVER_HP", "DEAL_EFFECT_DAMAGE"],
+      "expected_produces_states": ["SELF_HEALED", "ENEMY_DAMAGED"],
+      "expected_requires_states": ["SELF_HEALED", "ENEMY_RESTED"]
+    },
+    {
+      "card_code": "EB01-008",
+      "name": "Gundam Delta Kai",
+      "expected_mechanics": ["EXILE_FROM_TRASH", "RECOVER_HP"],
+      "expected_produces_states": ["SELF_HEALED"],
+      "expected_requires_states": ["TRASH_POPULATED"]
+    },
+    {
+      "card_code": "EB01-009",
+      "name": "Gundam Full Armor (Thunderbolt) (EX)",
+      "expected_mechanics": ["REST_UNIT"],
+      "expected_produces_states": ["ENEMY_RESTED"]
+    },
+    {
+      "card_code": "EB01-019",
+      "name": "Gundam Pixy",
+      "expected_mechanics": ["GRANT_KEYWORD"],
+      "expected_requires_states": ["MULTIPLE_RESTED_BOARD"],
+      "expected_grants_keywords": ["High-Maneuver"]
+    },
+    {
+      "card_code": "EB01-021",
+      "name": "Build Strike Gundam (Full Package) (EX)",
+      "expected_mechanics": ["RAMP_RESOURCE"],
+      "expected_produces_states": ["HIGH_RESOURCE_RAMP"],
+      "expected_requires_states": ["TRASH_POPULATED"]
+    },
+    {
+      "card_code": "EB01-022",
+      "name": "Gundam Exia (EX)",
+      "expected_mechanics": ["DESTROY_UNIT", "DEPLOY_TOKEN"],
+      "expected_produces_states": ["WIDE_BOARD_TOKENS"]
+    },
+    {
+      "card_code": "EB01-024",
+      "name": "GQuuuuuuX (Omega Psycommu)",
+      "expected_mechanics": ["DEAL_EFFECT_DAMAGE"],
+      "expected_counters_keywords": ["Blocker"]
+    },
+    {
+      "card_code": "EB01-025",
+      "name": "Tallgeese Ⅱ",
+      "expected_mechanics": ["EXILE_FROM_TRASH", "RAMP_EX_RESOURCE", "DAMAGE_IMMUNITY"],
+      "expected_produces_states": ["HIGH_RESOURCE_EX"],
+      "expected_requires_states": ["TRASH_POPULATED", "HIGH_RESOURCE_EX"]
+    },
+    {
+      "card_code": "EB01-027",
+      "name": "Tallgeese",
+      "expected_mechanics": ["EXILE_FROM_TRASH", "GRANT_KEYWORD"],
+      "expected_requires_states": ["TRASH_POPULATED"],
+      "expected_grants_keywords": ["Breach"]
+    },
+    {
+      "card_code": "EB01-030",
+      "name": "Big-Rang",
+      "expected_mechanics": ["SEARCH_TOP_DECK"],
+      "expected_requires_states": ["LV3_LOW_CURVE_SWARM"]
+    },
+    {
+      "card_code": "EB01-036",
+      "name": "Darilbalde",
+      "expected_mechanics": ["BUFF_AP"],
+      "expected_requires_states": ["LV3_LOW_CURVE_SWARM"]
+    },
+    {
+      "card_code": "EB01-038",
+      "name": "G-Self",
+      "expected_mechanics": ["RAMP_EX_RESOURCE"],
+      "expected_produces_states": ["HIGH_RESOURCE_EX"]
+    },
+    {
+      "card_code": "EB01-039",
+      "name": "Rising Freedom Gundam",
+      "expected_mechanics": ["REDUCE_COST_OR_LEVEL"]
+    },
+    {
+      "card_code": "EB01-041",
+      "name": "Strike Freedom Gundam (EX)",
+      "expected_mechanics": ["BOUNCE_TO_HAND"]
+    },
+    {
+      "card_code": "EB01-042",
+      "name": "Psycho Haro (EX)",
+      "expected_mechanics": ["GRANT_KEYWORD", "DENY_BLOCKER"],
+      "expected_grants_keywords": ["Blocker"],
+      "expected_counters_keywords": ["Blocker"]
+    },
+    {
+      "card_code": "EB01-043",
+      "name": "Blue Destiny Unit-1 (EX)",
+      "expected_mechanics": ["DEBUFF_AP"],
+      "expected_requires_states": ["FRIENDLY_BLOCKER_IN_PLAY"]
+    },
+    {
+      "card_code": "EB01-045",
+      "name": "Psycho Zaku (EX)",
+      "expected_mechanics": ["BOUNCE_TO_HAND"],
+      "expected_counters_keywords": ["Repair"]
+    },
+    {
+      "card_code": "EB01-049",
+      "name": "Pale Rider (Ground Heavy Equipment Type)",
+      "expected_mechanics": ["GRANT_KEYWORD"],
+      "expected_requires_states": ["FRIENDLY_BLOCKER_IN_PLAY"],
+      "expected_grants_keywords": ["Suppression"]
+    },
+    {
+      "card_code": "EB01-050",
+      "name": "Saikoro Gundam",
+      "expected_mechanics": ["MILL_TO_TRASH", "DEBUFF_AP"],
+      "expected_produces_states": ["TRASH_POPULATED"]
+    },
+    {
+      "card_code": "EB01-076",
+      "name": "Gerbera Straight",
+      "expected_mechanics": ["RECOVER_HP"],
+      "expected_produces_states": ["SELF_HEALED"]
+    },
+    {
+      "card_code": "EB01-080",
+      "name": "Sturm Faust",
+      "expected_mechanics": ["ATTACK_ACTIVE_UNIT"]
+    },
+    {
+      "card_code": "EB01-085",
+      "name": "Kudelia Aina Bernstein & Isaribi",
+      "expected_mechanics": ["SHIELD_ADD_TO_HAND", "REST_UNIT"],
+      "expected_produces_states": ["ENEMY_RESTED"]
+    },
+    {
+      "card_code": "EB01-086",
+      "name": "Kycilia Zabi & Gwazine",
+      "expected_mechanics": ["SHIELD_ADD_TO_HAND", "GRANT_KEYWORD"],
+      "expected_requires_states": ["UNIT_LINKED"],
+      "expected_grants_keywords": ["Repair"]
+    },
+    {
+      "card_code": "GD04-045",
+      "name": "Gundam Throne Zwei",
+      "expected_mechanics": ["ATTACK_ACTIVE_UNIT"],
+      "expected_requires_states": ["ENEMY_DAMAGED"]
+    }
+  ]
+}

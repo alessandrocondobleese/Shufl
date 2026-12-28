@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Environment & secrets (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Large runtime / local caches (catalog_enriched.json & golden_set.json stay tracked for Docker)
+data/images/
+data/raw_cards.json
+data/*.sqlite
+data/*.sqlite-journal
+neo4j_data/
+neo4j_logs/
+.DS_Store

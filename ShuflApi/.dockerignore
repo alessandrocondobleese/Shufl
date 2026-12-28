@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.env
+data/images/
+data/raw_cards.json
+data/*.sqlite*
+neo4j_data/
+neo4j_logs/
+tests/
+.DS_Store

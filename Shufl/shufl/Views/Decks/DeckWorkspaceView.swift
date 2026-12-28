@@ -111,38 +111,6 @@ struct DeckWorkspaceView: View {
 
                 if selectedTab == .matches {
                     Button {
-                        showingGraphAskSheet = true
-                    } label: {
-                        Label("Ask Graph AI", systemImage: "sparkles")
-                    }
-
-                    Button {
-                        showingGraphRecommendations = true
-                    } label: {
-                        Label("Graph Recommendations", systemImage: "wand.and.stars")
-                    }
-
-                    Button {
-                        Task {
-                            do {
-                                let res = try await apiClient.syncDeckToMeta(deck: deck, catalog: catalog)
-                                copyHapticCount += 1
-                                if let arch = res.matchedArchetype {
-                                    toastMessage = String(localized: "Synced · \(arch.name)")
-                                } else {
-                                    toastMessage = String(localized: "Deck synced to ShuflApi")
-                                }
-                            } catch {
-                                toastMessage = error.localizedDescription
-                            }
-                        }
-                    } label: {
-                        Label("Sync Deck to ShuflApi", systemImage: "arrow.up.circle")
-                    }
-
-                    Divider()
-
-                    Button {
                         showingLogMatchSheet = true
                     } label: {
                         Label("Log Match", systemImage: "plus.circle")

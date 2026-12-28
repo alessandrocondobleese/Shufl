@@ -9,7 +9,7 @@ struct DeckGraphRecommendationsSheet: View {
 
     let deck: Deck
 
-    @State private var isLoading = false
+    @State private var isLoading = true
     @State private var result: ApiDeckRecommendResponse? = nil
     @State private var errorMessage: String? = nil
     @State private var inspectedCard: Card? = nil
@@ -18,7 +18,7 @@ struct DeckGraphRecommendationsSheet: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            ZStack {
                 if isLoading {
                     ProgressView("Analyzing Graph Synergies & Meta...")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -73,8 +73,12 @@ struct DeckGraphRecommendationsSheet: View {
                             }
                         }
                     }
+                } else {
+                    ProgressView("Analyzing Graph Synergies & Meta...")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle("Graph Recommendations")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -103,9 +107,9 @@ struct DeckGraphRecommendationsSheet: View {
             .sheet(isPresented: $showingSettings) {
                 ShuflApiSettingsSheet()
             }
-            .task {
-                await loadRecommendations()
-            }
+        }
+        .task {
+            await loadRecommendations()
         }
     }
 

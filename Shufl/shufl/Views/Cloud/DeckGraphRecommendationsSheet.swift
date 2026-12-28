@@ -14,6 +14,7 @@ struct DeckGraphRecommendationsSheet: View {
     @State private var errorMessage: String? = nil
     @State private var inspectedCard: Card? = nil
     @State private var toastMessage: String? = nil
+    @State private var showingSettings = false
 
     var body: some View {
         NavigationStack {
@@ -27,10 +28,17 @@ struct DeckGraphRecommendationsSheet: View {
                     } description: {
                         Text(errorMessage)
                     } actions: {
-                        Button("Retry") {
-                            Task { await loadRecommendations() }
+                        HStack(spacing: 10) {
+                            Button("Retry") {
+                                Task { await loadRecommendations() }
+                            }
+                            .buttonStyle(.borderedProminent)
+
+                            Button("Server Settings") {
+                                showingSettings = true
+                            }
+                            .buttonStyle(.bordered)
                         }
-                        .buttonStyle(.borderedProminent)
                     }
                 } else if let result {
                     List {
@@ -91,6 +99,9 @@ struct DeckGraphRecommendationsSheet: View {
             }
             .sheet(item: $inspectedCard) { card in
                 CardDetailSheet(card: card, deckContext: (deck, card.section))
+            }
+            .sheet(isPresented: $showingSettings) {
+                ShuflApiSettingsSheet()
             }
             .task {
                 await loadRecommendations()

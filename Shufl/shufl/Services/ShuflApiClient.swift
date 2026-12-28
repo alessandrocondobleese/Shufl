@@ -400,8 +400,13 @@ final class ShuflApiClient {
         }
         let savedProd = defaults.string(forKey: Keys.productionURL) ?? Self.defaultProductionURL
         self.productionURLString = savedProd
+        #if targetEnvironment(simulator)
+        let defaultPreset: ShuflApiEnvironmentPreset = .localSimulator
+        #else
+        let defaultPreset: ShuflApiEnvironmentPreset = .productionRender
+        #endif
         let savedPreset = defaults.string(forKey: Keys.environmentPreset)
-            .flatMap(ShuflApiEnvironmentPreset.init(rawValue:)) ?? .localSimulator
+            .flatMap(ShuflApiEnvironmentPreset.init(rawValue:)) ?? defaultPreset
         self.environmentPreset = savedPreset
         self.baseURLString = defaults.string(forKey: Keys.baseURL)
             ?? (savedPreset == .productionRender ? savedProd : Self.defaultBaseURL)
@@ -421,10 +426,26 @@ final class ShuflApiClient {
         }
     }
 
+    var normalizedBaseURLString: String {
+        var cleaned = baseURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleaned.isEmpty && !cleaned.contains("://") {
+            cleaned = "https://\(cleaned)"
+        }
+        for suffix in ["/health", "/docs", "/openapi.json"] {
+            if cleaned.lowercased().hasSuffix(suffix) {
+                cleaned = String(cleaned.dropLast(suffix.count))
+            }
+        }
+        return cleaned.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    }
+
     private func endpointURL(_ path: String) throws -> URL {
-        let trimmed = baseURLString.trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard let url = URL(string: "\(trimmed)\(path)") else {
+        let base = normalizedBaseURLString
+        guard !base.isEmpty,
+              let url = URL(string: "\(base)\(path)"),
+              let scheme = url.scheme,
+              scheme == "http" || scheme == "https",
+              url.host != nil else {
             throw ShuflApiError.invalidURL
         }
         return url
@@ -434,7 +455,7 @@ final class ShuflApiClient {
         path: String,
         method: String = "GET",
         body: Data? = nil,
-        timeout: TimeInterval = 12
+        timeout: TimeInterval = 30
     ) async throws -> T {
         guard isEnabled else { throw ShuflApiError.disabled }
         let url = try endpointURL(path)
@@ -450,7 +471,7 @@ final class ShuflApiClient {
         do {
             (data, response) = try await URLSession.shared.data(for: req)
         } catch {
-            throw ShuflApiError.unreachable(error.localizedDescription)
+            throw ShuflApiError.unreachable("\(url.host ?? baseURLString): \(error.localizedDescription)")
         }
 
         guard let http = response as? HTTPURLResponse else {
@@ -471,7 +492,7 @@ final class ShuflApiClient {
         }
         connectionState = .checking
         do {
-            let health: ApiHealthResponse = try await performRequest(path: "/health", timeout: 4)
+            let health: ApiHealthResponse = try await performRequest(path: "/health", timeout: 25)
             if health.neo4jConnected {
                 connectionState = .connected(
                     cardsInGraph: health.cardsInGraph ?? 0,
@@ -493,7 +514,7 @@ final class ShuflApiClient {
         let encodedCode = key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? key
         let result: ApiCardGraphResponse = try await performRequest(
             path: "/cards/\(encodedCode)/graph",
-            timeout: 8
+            timeout: 20
         )
         cardGraphCache[key] = result
         return result
@@ -506,11 +527,19 @@ final class ShuflApiClient {
             top_k: 10
         )
         let data = try JSONEncoder().encode(payload)
-        return try await performRequest(path: "/ask", method: "POST", body: data, timeout: 30)
+        return try await performRequest(path: "/ask", method: "POST", body: data, timeout: 45)
     }
 
     func fetchDeckRecommendations(deck: Deck, catalog: CardCatalog) async throws -> ApiDeckRecommendResponse {
         let consolidated = consolidatedMainEntries(for: deck, catalog: catalog)
+        guard !consolidated.isEmpty else {
+            return ApiDeckRecommendResponse(
+                formatCode: formatCode,
+                deckColors: [],
+                matchedArchetype: nil,
+                recommendations: []
+            )
+        }
         let payload = ApiDeckRecommendPayload(
             cards: consolidated,
             format_code: formatCode,
@@ -521,7 +550,7 @@ final class ShuflApiClient {
             path: "/v2/decks/recommend",
             method: "POST",
             body: data,
-            timeout: 12
+            timeout: 30
         )
     }
 
@@ -532,6 +561,9 @@ final class ShuflApiClient {
         shareForMeta: Bool? = nil
     ) async throws -> ApiDeckImportResponse {
         let entries = consolidatedAllEntries(for: deck, catalog: catalog)
+        guard !entries.isEmpty else {
+            throw ShuflApiError.unreachable(String(localized: "Add at least one card before syncing."))
+        }
         let payload = ApiDeckImportPayload(
             name: deck.name,
             deck_id: deck.id.uuidString.lowercased(),
@@ -548,7 +580,7 @@ final class ShuflApiClient {
             path: "/v2/decks/import",
             method: "POST",
             body: data,
-            timeout: 12
+            timeout: 30
         )
     }
 

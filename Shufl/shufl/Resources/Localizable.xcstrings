@@ -1874,6 +1874,16 @@
         }
       }
     },
+    "Add at least one card before syncing.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrega al menos una carta antes de sincronizar."
+          }
+        }
+      }
+    },
     "Add cards to %@ first to pick a cover card.": {
       "localizations": {
         "es": {
